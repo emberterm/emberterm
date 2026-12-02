@@ -1,7 +1,7 @@
 import type { Terminal } from "@xterm/xterm";
 import { registerPaneCapture, setFocusedPane } from "../session/copyLast.js";
 import { getPaneNonce } from "../session/nonces.js";
-import { isPromptStart, parseOsc133Command } from "../utils/osc.js";
+import { isPromptStart, parseOsc133, parseOsc133Command } from "../utils/osc.js";
 import { createPromptMarks } from "./lastOutput.js";
 
 /**
@@ -14,7 +14,9 @@ export function attachPaneCapture(term: Terminal, sessionId: string): void {
   const marks = createPromptMarks();
   term.parser.registerOscHandler(133, (data) => {
     // The mark is parsed while the cursor is on the prompt's first row, so a marker there pins the prompt.
-    if (isPromptStart(data)) marks.add(term.registerMarker(0));
+    if (isPromptStart(data)) marks.add(term.registerMarker(0), term.buffer.active.cursorX);
+    // 133;C: a command started, which separates "ran but not reported" from an empty Enter.
+    if (parseOsc133(data) === true) marks.noteRan();
     // The shell reports the command it just finished right after the new prompt's mark.
     const cmd = parseOsc133Command(data, getPaneNonce(sessionId) ?? "");
     if (cmd !== null) marks.setCommand(cmd);

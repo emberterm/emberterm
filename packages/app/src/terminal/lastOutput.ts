@@ -4,12 +4,15 @@
 
 export const MAX_LINES = 300;
 export const HEAD_LINES = 40;
-/** Prompt marks kept per pane; older ones are disposed so a long session does not pile them up. */
-export const MAX_MARKS = 8;
+/**
+ * Prompt marks kept per pane; older ones are disposed so a long session does not pile them up.
+ * It also bounds how many empty Enter presses can sit between now and the last real command.
+ */
+export const MAX_MARKS = 64;
 
 export interface LineLike {
   isWrapped: boolean;
-  translateToString(trimRight?: boolean): string;
+  translateToString(trimRight?: boolean, startColumn?: number, endColumn?: number): string;
 }
 
 export interface BufferLike {
@@ -35,17 +38,30 @@ export interface Capture {
 }
 
 /**
+ * A prompt mark can arrive mid-row, when the output before it did not end with a newline (a bare
+ * JSON body from curl). Such a row belongs to both spans: up to the mark's column to the output
+ * before it, from that column on to the prompt after it.
+ */
+export interface Cols {
+  /** Start the first row at this column. */
+  fromCol?: number;
+  /** Also read row `to`, up to this column (0: do not read it). */
+  toCol?: number;
+}
+
+/**
  * Rows `[from, to)` as logical lines: a wrapped row continues the line before it, so a long URL
  * stays in one piece. Only the last row of a logical line is right-trimmed; trailing blank lines go.
  */
-export function readLines(buf: BufferLike, from: number, to: number): string[] {
+export function readLines(buf: BufferLike, from: number, to: number, cols: Cols = {}): string[] {
+  const { fromCol = 0, toCol = 0 } = cols;
   const lines: string[] = [];
-  const end = Math.min(to, buf.length);
+  const end = Math.min(to + (toCol > 0 ? 1 : 0), buf.length);
   for (let y = Math.max(0, from); y < end; y++) {
     const row = buf.getLine(y);
     if (!row) continue;
     const next = y + 1 < end ? buf.getLine(y + 1) : undefined;
-    const text = row.translateToString(!next?.isWrapped);
+    const text = row.translateToString(!next?.isWrapped, y === from ? fromCol : 0, y === to && toCol > 0 ? toCol : undefined);
     if (row.isWrapped && lines.length > 0) lines[lines.length - 1] += text;
     else lines.push(text);
   }
@@ -78,26 +94,39 @@ export function formatCopy(header: string, command: string | null, output: strin
 }
 
 export interface PromptMarks {
-  add(marker: MarkerLike | undefined): void;
+  /** `col` is the cursor column when the mark arrived (0 unless the output before it had no final newline). */
+  add(marker: MarkerLike | undefined, col?: number): void;
   /** The command the shell just finished; the shell reports it right after printing the new prompt's mark. */
   setCommand(cmd: string): void;
+  /** The shell printed 133;C: a command started running, whether or not it will be reported. */
+  noteRan(): void;
   capture(buf: BufferLike, busy: boolean): Capture;
 }
 
 interface Entry {
   marker: MarkerLike;
-  /** The command that ran in the span ending at this marker. */
+  col: number;
+  /** The command that ran in the span ending at this marker, as the shell reported it. */
   command: string | null;
+  /** A command started in the span ending at this marker (133;C), even if the shell did not report it. */
+  ran: boolean;
 }
 
 export function createPromptMarks(): PromptMarks {
   const entries: Entry[] = [];
+  // 133;C arrives before the prompt mark that ends its span, so it waits for that mark.
+  let ranSincePrompt = false;
 
   return {
-    add(marker) {
+    add(marker, col = 0) {
       if (!marker) return;
-      entries.push({ marker, command: null });
+      entries.push({ marker, col, command: null, ran: ranSincePrompt });
+      ranSincePrompt = false;
       while (entries.length > MAX_MARKS) entries.shift()?.marker.dispose();
+    },
+
+    noteRan() {
+      ranSincePrompt = true;
     },
 
     setCommand(cmd) {
@@ -110,16 +139,17 @@ export function createPromptMarks(): PromptMarks {
       const end = buf.baseY + buf.cursorY + 1;
       // Still running: no new prompt yet, so the span is the newest prompt through the cursor row.
       if (busy && live.length > 0) {
-        return { mode: "marks", command: null, lines: readLines(buf, live[live.length - 1].marker.line, end) };
+        const newest = live[live.length - 1];
+        return { mode: "marks", command: null, lines: readLines(buf, newest.marker.line, end, { fromCol: newest.col }) };
       }
-      // Newest span first. Once the shell has reported any command, a span without one is an empty
-      // Enter, however tall the prompt is (Git Bash's default is three lines). A shell that never
-      // reports commands cannot tell us, so there a span of one line is taken to be an empty prompt.
-      const reports = live.some((e) => e.command !== null);
+      // Newest span first. A span counts only if a command ran in it (133;C) or the shell reported
+      // one (133;E); anything else is an empty Enter, however tall the prompt (Git Bash's is three
+      // lines). 133;C also covers a command the shell does not report, such as a repeat under
+      // HISTCONTROL=ignoredups, which would otherwise make the copy return an older command.
       for (let i = live.length - 1; i >= 1; i--) {
-        const lines = readLines(buf, live[i - 1].marker.line, live[i].marker.line);
+        const lines = readLines(buf, live[i - 1].marker.line, live[i].marker.line, { fromCol: live[i - 1].col, toCol: live[i].col });
         const command = live[i].command;
-        if (command !== null || (!reports && lines.length > 1)) return { mode: "marks", command, lines };
+        if (command !== null || live[i].ran) return { mode: "marks", command, lines };
       }
       return { mode: "fallback", command: null, lines: readLines(buf, end - MAX_LINES, end) };
     },

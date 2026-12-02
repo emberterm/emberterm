@@ -2,6 +2,7 @@
 // Drives a real xterm buffer (no renderer) through the same OSC 133 marks the shell hooks print, so
 // the handler order, marker lines and the copy pipeline are checked together.
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { get } from "svelte/store";
 import { Terminal } from "@xterm/xterm";
 
 vi.mock("../ipc/client.js", () => ({ profileList: vi.fn(), sessionBusy: vi.fn() }));
@@ -78,6 +79,49 @@ describe("attachPaneCapture with a real xterm buffer", () => {
     expect(copied()).toBe("Shell\n$ cf login\nOpening…");
   });
 
+  it("keeps output that has no final newline, under a three-line and a one-line prompt", async () => {
+    const body = '{"error":"unauthorized"}';
+    await write(`${A}~ $ curl -s x\r\n${C}${body}`);
+    await write(`${A}${E("curl -s x")}\r\nuser@pc ~\r\n$ `);
+    await copyLastOutput("s1", { raw: false });
+    expect(copied()).toBe(`Shell\n$ curl -s x\n${body}`);
+
+    await write(`curl -s x\r\n${C}${body}${A}${E("curl -s x")}~ $ `);
+    await copyLastOutput("s1", { raw: false });
+    expect(copied()).toBe(`Shell\n$ curl -s x\n${body}`);
+  });
+
+  it("keeps a long unterminated body that wrapped over two rows", async () => {
+    const body = '{"error":"unauthorized","message":"' + "x".repeat(40) + '"}';
+    await write(`${A}~ $ curl -s x\r\n${C}${body}`);
+    await write(`${A}${E("curl -s x")}\r\nuser@pc ~\r\n$ `);
+    await copyLastOutput("s1", { raw: false });
+    expect(copied()).toBe(`Shell\n$ curl -s x\n${body}`);
+  });
+
+  it("returns the newest run of a repeated command that the shell did not report", async () => {
+    await write(`${A}~ $ cf w\r\n${C}FIRST\r\n`);
+    await write(`${A}${E("cf w")}~ $ cf w\r\n${C}SECOND\r\n`);
+    await write(`${A}~ $ `);
+    await copyLastOutput("s1", { raw: false });
+    expect(copied()).toBe("Shell\n~ $ cf w\nSECOND");
+  });
+
+  it("still finds the command after thirty empty Enters", async () => {
+    const prompt = (cmd?: string) => `${A}${cmd ? E(cmd) : ""}\r\n\x1b[32muser@pc ~/api\x1b[0m\r\n$ `;
+    await write(`${prompt()}cf login\r\n${C}Opening…\r\n${prompt("cf login")}`);
+    for (let i = 0; i < 30; i++) await write(`\r\n${prompt()}`);
+    await copyLastOutput("s1", { raw: false });
+    expect(copied()).toBe("Shell\n$ cf login\nOpening…");
+  });
+
+  it("copies the screen, and says so, on a fresh pane where only Enter was pressed", async () => {
+    const prompt = `${A}\r\nuser@pc ~\r\n$ `;
+    await write(`${prompt}\r\n${prompt}`);
+    await copyLastOutput("s1", { raw: false });
+    expect(get(toasts)[0].message.startsWith("No command marks here")).toBe(true);
+  });
+
   it("copies from the last prompt while the shell says a command is running", async () => {
     await write(`${A}~ $ cf login\r\n${C}Opening browser…\r\n`);
     markPaneBusy("s1", true);
@@ -86,7 +130,7 @@ describe("attachPaneCapture with a real xterm buffer", () => {
   });
 
   it("ignores a command mark that does not carry this session's nonce", async () => {
-    await write(`${A}~ $ ls\r\nout\r\n${A}\x1b]133;E;wrong;evil${ST}~ $ `);
+    await write(`${A}~ $ ls\r\n${C}out\r\n${A}\x1b]133;E;wrong;evil${ST}~ $ `);
     await copyLastOutput("s1", { raw: false });
     expect(copied()).toBe("Shell\n~ $ ls\nout");
   });

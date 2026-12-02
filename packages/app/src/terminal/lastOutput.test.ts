@@ -23,7 +23,13 @@ function fakeBuffer(rows: Row[], cursorLine = rows.length - 1): BufferLike {
     getLine: (y) => {
       const row = norm[y];
       if (!row) return undefined;
-      return { isWrapped: row.wrapped, translateToString: (trimRight) => (trimRight ? row.text.trimEnd() : row.text) };
+      return {
+        isWrapped: row.wrapped,
+        translateToString: (trimRight, start = 0, end) => {
+          const text = row.text.slice(start, end);
+          return trimRight ? text.trimEnd() : text;
+        },
+      };
     },
   };
 }
@@ -53,6 +59,19 @@ describe("readLines", () => {
 
   it("drops trailing blank lines and skips rows that do not exist", () => {
     expect(readLines(fakeBuffer(["a", "b", "", "  "]), 0, 10)).toEqual(["a", "b"]);
+  });
+});
+
+describe("readLines with partial first and last rows", () => {
+  it("reads the last row only up to toCol and the first row only from fromCol", () => {
+    const buf = fakeBuffer(['{"error":"nope"}u@pc $ ', "x"]);
+    expect(readLines(buf, 0, 0, { toCol: 16 })).toEqual(['{"error":"nope"}']);
+    expect(readLines(buf, 0, 2, { fromCol: 16 })).toEqual(["u@pc $", "x"]);
+  });
+
+  it("joins a wrapped last row to the line above it", () => {
+    const buf = fakeBuffer(["a".repeat(10), { text: "bbbu@pc $ ", wrapped: true }]);
+    expect(readLines(buf, 0, 1, { toCol: 3 })).toEqual(["a".repeat(10) + "bbb"]);
   });
 });
 
@@ -145,12 +164,48 @@ describe("createPromptMarks().capture", () => {
     expect(got.lines).toEqual(["", "u@pc ~", "$ cf login", "out"]);
   });
 
-  it("accepts a multi-line span with no reported command when the shell never reports any", () => {
+  it("returns the span of a command the shell ran but did not report (repeat ignored by HISTCONTROL)", () => {
+    const marks = createPromptMarks();
+    marks.add(fakeMarker(0));
+    marks.noteRan(); // the shell printed 133;C: something ran in the span that follows
+    marks.add(fakeMarker(3));
+    marks.add(fakeMarker(6)); // an empty Enter: nothing ran
+    const got = marks.capture(fakeBuffer(["$ ls", "a", "b", "$ ", "x", "y", "$ "]), false);
+    expect(got).toEqual({ mode: "marks", command: null, lines: ["$ ls", "a", "b"] });
+  });
+
+  it("falls back when no span ran a command, however tall the prompts are", () => {
     const marks = createPromptMarks();
     marks.add(fakeMarker(0));
     marks.add(fakeMarker(3));
-    const got = marks.capture(fakeBuffer(["$ ls", "a", "b", "$ "]), false);
-    expect(got).toEqual({ mode: "marks", command: null, lines: ["$ ls", "a", "b"] });
+    expect(marks.capture(fakeBuffer(["", "u@pc ~", "$ ", "", "u@pc ~", "$ "]), false).mode).toBe("fallback");
+  });
+
+  it("still finds the command after more empty Enters than there are marks kept elsewhere", () => {
+    const marks = createPromptMarks();
+    marks.add(fakeMarker(0));
+    marks.add(fakeMarker(2));
+    marks.setCommand("ls");
+    for (let i = 0; i < 40; i++) marks.add(fakeMarker(3 + i));
+    const rows = ["$ ls", "a", ...Array.from({ length: 41 }, () => "$ ")];
+    expect(marks.capture(fakeBuffer(rows), false).command).toBe("ls");
+  });
+
+  it("keeps output that was not ended by a newline (the next prompt starts on the same row)", () => {
+    const marks = createPromptMarks();
+    marks.add(fakeMarker(0));
+    marks.add(fakeMarker(1), 16); // the cursor was at column 16 when the prompt mark arrived
+    marks.setCommand("curl x");
+    const buf = fakeBuffer(["u@pc $ curl x", '{"error":"nope"}u@pc $ ']);
+    expect(marks.capture(buf, false).lines).toEqual(["u@pc $ curl x", '{"error":"nope"}']);
+  });
+
+  it("starts the running span after the output that came before the prompt on the same row", () => {
+    const marks = createPromptMarks();
+    marks.add(fakeMarker(0));
+    marks.add(fakeMarker(1), 16);
+    const buf = fakeBuffer(["u@pc $ curl x", '{"error":"nope"}u@pc $ sleep 5'], 1);
+    expect(marks.capture(buf, true).lines).toEqual(["u@pc $ sleep 5"]);
   });
 
   it("keeps a one-line span when the shell reported its command (cd has no output)", () => {
