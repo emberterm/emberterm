@@ -72,6 +72,7 @@ packages/app/src/
     nonces.ts            ← per-session secret that authenticates OSC 133;E command marks
     busyTabs.ts          ← how many tabs have a program running (the update card's restart warning)
     previewActions.ts    ← open the preview: from a path in the output, the file dialog, the palette/shortcut, or a cat command (opt-in)
+    copyLast.ts          ← "Copy last command + output": pane registry, focused pane, header, masking, clipboard, toast
   terminal/
     Grid.svelte          ← xterm.js Terminal per session; OSC 7/133/52, title, bell, find, context menu
     TabPane.svelte       ← one tab: one Grid or a split of two
@@ -81,8 +82,12 @@ packages/app/src/
     webglRenderer.ts     ← WebGL only while the tab is shown (the webview allows ~16 contexts); DOM renderer otherwise
     links.ts             ← http(s) links go through the opener plugin, nothing else
     previewLinks.ts      ← xterm link provider: Ctrl+click on a .md name in the output
+    lastOutput.ts        ← pure: rows between prompt marks → last command's lines, split command, cap (300), format
+    paneCapture.ts       ← per pane: prompt markers (OSC 133;A / ember-prompt) and command reports, focus tracking
+    termClipboard.ts     ← copySelection / pasteClipboard (moved out of Grid.svelte)
   utils/
     osc.ts               ← parseOsc7, parseOsc52, parseOsc133
+    redact.ts            ← redactSecrets: masks bearer tokens, key=value secrets, known prefixes, long mixed runs (git hashes kept)
     shortcuts.ts         ← window-level shortcuts: single source for the key handler and Keymap page
     tabLabel.ts, fontFamily.ts, clock.ts, bell.ts, warnings.ts
     history.ts           ← which commands are kept for restore (10 per pane, no leading space, no secret-looking text)
@@ -269,6 +274,7 @@ Folder, busy state, title, bell and clipboard come from xterm.js handlers (`util
 - Programs cannot set the clipboard (OSC 52) unless `behavior.osc52_clipboard` is on; Markdown preview on `cat` is `behavior.preview_on_cat`, also off by default
 - `[profile.release]` in `packages/desktop/Cargo.toml` is ignored by Cargo (profiles belong in the workspace root `Cargo.toml`), so release builds currently use the defaults
 - Git Bash orphans child processes (MSYS), so the process tree cannot show a running command there; that is why bash/WSL announce it with OSC 133
+- The pwsh hook marks each prompt with `OSC 133;ember-prompt`, never `133;A`: the app reads `A` as "idle", and a pane that reports its own busy state skips the process-tree check, so closing a tab with a running pwsh command would not ask first. `utils/osc.ts` `isPromptStart` accepts both. Copy-last-output reads `buffer.normal` between the last two prompt markers; with fewer than two (cmd, after `clear`) it copies the last rows up to the cursor
 
 ---
 

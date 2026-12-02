@@ -5,7 +5,6 @@
   import { FitAddon } from "@xterm/addon-fit";
   import { WebLinksAddon } from "@xterm/addon-web-links";
   import { SearchAddon } from "@xterm/addon-search";
-  import { readText } from "@tauri-apps/plugin-clipboard-manager";
   import FindBar from "./FindBar.svelte";
   import TermMenu from "./TermMenu.svelte";
   import { sessionWrite, sessionResize } from "../ipc/client.js";
@@ -25,6 +24,9 @@
   import { shortcutFor } from "../utils/shortcuts.js";
   import { playBell } from "../utils/bell.js";
   import { registerPreviewLinks } from "./previewLinks.js";
+  import { attachPaneCapture } from "./paneCapture.js";
+  import { copySelection, pasteClipboard } from "./termClipboard.js";
+  import { copyLastOutput, forgetPaneCapture } from "../session/copyLast.js";
 
   // ── Props ────────────────────────────────────────────────────────────────
 
@@ -116,6 +118,7 @@
         if (cmd !== null) onCommand?.(cmd);
         return true;
       });
+      attachPaneCapture(t, sid); // after the 133 handler above: the newest handler runs first
       t.onTitleChange((title) => onTitle?.(title));
       t.onBell(() => { if (get(terminalConfig).bellSound) playBell(); });
       t.attachCustomKeyEventHandler((e) => {
@@ -178,6 +181,7 @@
     return () => {
       mounted = false;
       forgetPane(sid);
+      forgetPaneCapture(sid);
       forgetPaneNonce(sid);
       fa = undefined;
       searchAddon = undefined;
@@ -265,15 +269,6 @@
     term?.focus();
   }
 
-  function copySelection() {
-    if (term?.hasSelection()) navigator.clipboard.writeText(term.getSelection()).catch(console.error);
-  }
-
-  // term.paste() applies bracketed-paste mode, like the keyboard path does. The plugin reads the
-  // clipboard natively: the webview's own clipboard.readText() asks for permission every time.
-  function pasteClipboard() {
-    readText().then((text) => term?.paste(text)).catch(console.error);
-  }
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -285,8 +280,10 @@
 </div>
 
 {#if menu && term}
-  <TermMenu x={menu.x} y={menu.y} canCopy={term.hasSelection()} onCopy={copySelection}
-            onPaste={pasteClipboard} onSelectAll={() => term?.selectAll()}
+  <TermMenu x={menu.x} y={menu.y} canCopy={term.hasSelection()} onCopy={() => term && copySelection(term)}
+            onPaste={() => term && pasteClipboard(term)} onSelectAll={() => term?.selectAll()}
+            onCopyLast={() => copyLastOutput(paneSession, { raw: false })}
+            onCopyLastRaw={() => copyLastOutput(paneSession, { raw: true })}
             onFind={() => (findOpen = true)} onClose={closeMenu} />
 {/if}
 

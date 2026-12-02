@@ -10,7 +10,8 @@ export type ShortcutAction =
   | "settings"
   | "splitHorizontal"
   | "splitVertical"
-  | "previewFile";
+  | "previewFile"
+  | "copyLastOutput";
 
 export interface KeyInfo {
   key: string;
@@ -41,6 +42,7 @@ export const SHORTCUTS: Shortcut[] = [
   { action: "splitHorizontal", label: "Split pane (side by side)", keys: "Ctrl+Shift+\\", matches: (e, m) => m && e.shiftKey && e.code === "Backslash" },
   { action: "splitVertical", label: "Split pane (stacked)", keys: "Ctrl+Shift+-", matches: (e, m) => m && e.shiftKey && e.code === "Minus" },
   { action: "previewFile", label: "Preview Markdown file", keys: "Ctrl+Shift+M", matches: (e, m) => m && e.shiftKey && e.key.toLowerCase() === "m" },
+  { action: "copyLastOutput", label: "Copy last command + output", keys: "Ctrl+Shift+E", matches: (e, m) => m && e.shiftKey && e.key.toLowerCase() === "e" },
   { action: "palette", label: "Command palette", keys: "Ctrl+Shift+P", matches: (e, m) => m && e.shiftKey && e.key.toLowerCase() === "p" },
   { action: "settings", label: "Settings", keys: "Ctrl+,", matches: (e, m) => m && !e.shiftKey && e.key === "," },
 ];

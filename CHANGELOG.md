@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+
+- **Copy last command + output:** press Ctrl+Shift+E, or use the right-click menu or the command palette, to copy the last command and what it printed as text, ready to paste into an AI assistant. Obvious secrets are masked, and a "raw" variant skips masking. It uses the prompt marks from Git Bash, WSL and PowerShell; elsewhere (cmd, or after `clear`) it copies the last screen.
+
 ## [1.3.1] - 2026-11-25
 
 ### Highlights

@@ -10,11 +10,13 @@
     onCopy: () => void;
     onPaste: () => void;
     onSelectAll: () => void;
+    onCopyLast: () => void;
+    onCopyLastRaw: () => void;
     onFind: () => void;
     onClose: () => void;
   }
 
-  let { x, y, canCopy, onCopy, onPaste, onSelectAll, onFind, onClose }: Props = $props();
+  let { x, y, canCopy, onCopy, onPaste, onSelectAll, onCopyLast, onCopyLastRaw, onFind, onClose }: Props = $props();
 
   let menu: HTMLDivElement | undefined = $state();
 
@@ -59,6 +61,11 @@
   <button role="menuitem" onclick={() => pick(onPaste)}>Paste</button>
   <button role="menuitem" onclick={() => pick(onSelectAll)}>Select all</button>
   <hr />
+  <button role="menuitem" onclick={() => pick(onCopyLast)}>
+    <span>Copy last command + output</span><span class="hint">Ctrl+Shift+E</span>
+  </button>
+  <button role="menuitem" onclick={() => pick(onCopyLastRaw)}>Copy last command + output (raw)</button>
+  <hr />
   <button role="menuitem" onclick={() => pick(onFind)}>Find…</button>
 </div>
 
@@ -78,6 +85,9 @@
   }
 
   button {
+    display: flex;
+    justify-content: space-between;
+    gap: 20px;
     text-align: left;
     padding: 6px 10px;
     background: transparent;
@@ -91,5 +101,6 @@
 
   button:hover:not(:disabled), button:focus-visible { background: var(--accent-soft); outline: none; }
   button:disabled { color: var(--fg-muted); opacity: 0.5; cursor: default; }
+  .hint { color: var(--fg-muted); font-size: 12px; }
   hr { margin: 4px 2px; border: 0; border-top: 1px solid var(--border); }
 </style>

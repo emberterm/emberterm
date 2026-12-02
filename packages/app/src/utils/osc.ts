@@ -50,6 +50,15 @@ export function parseOsc133(data: string): boolean | null {
 }
 
 /**
+ * A mark that says "a prompt starts here": bash's `A`, and `ember-prompt` from the pwsh hook.
+ * pwsh cannot use `A`: `parseOsc133` reads it as "idle", which would make pwsh look like a shell
+ * that reports its own busy state and so skip the process-tree check when a tab is closed.
+ */
+export function isPromptStart(data: string): boolean {
+  return data === "A" || data.startsWith("A;") || data === "ember-prompt";
+}
+
+/**
  * OSC 133;E;<nonce>;<command> from our prompt hooks: the command that just ran, percent-encoded so
  * `;`, ESC and newlines cannot end the sequence. The nonce is this session's secret (the shell gets
  * it in its environment and keeps it out of children), so a mark a program printed itself is
