@@ -194,6 +194,23 @@ fn pwsh_hook_runs_the_original_prompt_before_touching_status() {
     assert!(original < write, "{decoded}");
 }
 
+#[test]
+fn pwsh_hook_marks_prompt_start_without_touching_busy_state() {
+    let yes = |_: &Path| true;
+    let plan = prepare(&input(ShellKind::Pwsh, &[], None, &yes));
+    let decoded = decode_utf16le_base64(&plan.args[2]);
+    // 133;A means "idle" to the app and would stop pwsh using the process-tree busy check.
+    for busy_mark in ["133;A", "133;C", "133;D"] {
+        assert!(!decoded.contains(busy_mark), "{busy_mark} in {decoded}");
+    }
+    let mark = decoded.find("133;ember-prompt").expect("prompt mark");
+    let original = decoded.find("$o = & $global:__ember_prompt").unwrap();
+    assert!(
+        original < mark,
+        "the original prompt must run first so $? is intact: {decoded}"
+    );
+}
+
 fn decode_utf16le_base64(s: &str) -> String {
     use base64::Engine;
     let bytes = base64::engine::general_purpose::STANDARD.decode(s).unwrap();

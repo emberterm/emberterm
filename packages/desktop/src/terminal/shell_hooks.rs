@@ -72,13 +72,16 @@ const WSL_RESTORE: &str =
 /// Runs after $PROFILE so prompt themes (oh-my-posh, starship) are wrapped, not replaced.
 /// `[char]27` instead of `` `e `` keeps Windows PowerShell 5.1 working. The original prompt runs
 /// first so `$?` is still the user's last command status, and the path is percent-encoded so the
-/// OSC stays ASCII whatever the console code page is.
+/// OSC stays ASCII whatever the console code page is. It also marks where each prompt starts
+/// (`133;ember-prompt`, for "copy last command + output"); never `133;A`, which the app reads as
+/// "idle" and which would turn off the process-tree busy check pwsh relies on.
 const PWSH_HOOK: &str = r#"$global:__ember_prompt = $function:prompt
 function global:prompt {
   $o = & $global:__ember_prompt
   $p = $executionContext.SessionState.Path.CurrentFileSystemLocation.ProviderPath
   $e = ($p -split '\\' | ForEach-Object { [uri]::EscapeDataString($_) }) -join '/'
   [Console]::Write("$([char]27)]7;file://localhost/$e$([char]27)\")
+  [Console]::Write("$([char]27)]133;ember-prompt$([char]27)\")
   $h = Get-History -Count 1
   $id = if ($h) { $h.Id } else { 0 }
   if ($null -eq $global:__ember_hid) {

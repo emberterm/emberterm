@@ -1,5 +1,18 @@
 import { describe, it, expect } from "vitest";
-import { OSC52_MAX_CHARS, parseOsc7, parseOsc52, parseOsc133, parseOsc133Command } from "./osc.js";
+import { OSC52_MAX_CHARS, isPromptStart, parseOsc7, parseOsc52, parseOsc133, parseOsc133Command } from "./osc.js";
+
+describe("isPromptStart", () => {
+  it("is true for bash's A mark and the pwsh prompt mark", () => {
+    for (const m of ["A", "A;cl=m", "ember-prompt"]) expect(isPromptStart(m)).toBe(true);
+  });
+  it("is false for every other mark", () => {
+    for (const m of ["C", "D;0", "B", "E;n;ls", "", "AB", "ember-prompt2"]) expect(isPromptStart(m)).toBe(false);
+  });
+  it("leaves busy state alone for the pwsh mark, so pwsh keeps the process-tree fallback", () => {
+    expect(parseOsc133("ember-prompt")).toBeNull();
+    expect(parseOsc133Command("ember-prompt", "n")).toBeNull();
+  });
+});
 
 describe("parseOsc133Command", () => {
   const N = "abc123";
