@@ -68,3 +68,57 @@ describe("redactSecrets", () => {
     expect(out.text).toBe(`a=1 password=${MASK} and Bearer ${MASK}`);
   });
 });
+
+describe("redactSecrets: shapes found by review", () => {
+  it("masks the credential of any Authorization scheme, keeping the scheme word", () => {
+    expect(redactSecrets("Authorization: Basic dXNlcjpodW50ZXIyMg==")).toEqual({ text: `Authorization: Basic ${MASK}`, count: 1 });
+    expect(redactSecrets("Authorization: Token 9944b09199c62bcf9418ad846dd0e4bbdfc6ee4b")).toEqual({
+      text: `Authorization: Token ${MASK}`,
+      count: 1,
+    });
+    expect(redactSecrets("Authorization: abcdef1234")).toEqual({ text: `Authorization: ${MASK}`, count: 1 });
+  });
+
+  it("masks JSON values whose key is quoted", () => {
+    expect(redactSecrets('{"api_token": "abcd1234efgh", "password": "hunter22"}')).toEqual({
+      text: `{"api_token": "${MASK}", "password": "${MASK}"}`,
+      count: 2,
+    });
+  });
+
+  it("masks private key variables, password flags, URL credentials and GitLab tokens", () => {
+    const hex64 = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
+    expect(redactSecrets(`PRIVATE_KEY=${hex64}`)).toEqual({ text: `PRIVATE_KEY=${MASK}`, count: 1 });
+    expect(redactSecrets("cf login --password hunter22")).toEqual({ text: `cf login --password ${MASK}`, count: 1 });
+    expect(redactSecrets("cf login --token=abc12345")).toEqual({ text: `cf login --token=${MASK}`, count: 1 });
+    expect(redactSecrets("git clone https://bob:pass1234@example.com/x.git")).toEqual({
+      text: `git clone https://bob:${MASK}@example.com/x.git`,
+      count: 1,
+    });
+    expect(redactSecrets("glpat-" + "a1B2c3D4e5F6g7H8i9J0")).toEqual({ text: MASK, count: 1 });
+    expect(redactSecrets("0123456789abcdef0123456789abcdef01234")).toEqual({ text: MASK, count: 1 }); // 37 hex: a Cloudflare global key
+  });
+
+  it("leaves login URLs, UUIDs, account ids, addresses and identifiers alone", () => {
+    const url =
+      "https://dash.cloudflare.com/oauth2/auth?response_type=code&client_id=54d11594-84e4-41aa-b438-e81b8fa78ee7" +
+      "&redirect_uri=http%3A%2F%2Flocalhost%3A8976%2Foauth%2Fcallback&scope=account%3Aread" +
+      "&state=Qh8KzY3pL0nWmT5xR2vB9cD4eF6gH1jA&code_challenge=Zx9Yw8Vv7Uu6Tt5Ss4Rr3Qq2Pp1Oo0Nn9Mm8Ll7Kk6&code_challenge_method=S256";
+    for (const text of [
+      url,
+      "request id 54d11594-84e4-41aa-b438-e81b8fa78ee7",
+      "account 023e105f4ecef8ad9ca31a8372d0c353",
+      "to 0x71C7656EC7ab88b098defB751B7401B5f6d8976F",
+      "test_should_return_404_when_the_user_is_missing",
+    ]) {
+      expect(redactSecrets(text)).toEqual({ text, count: 0 });
+    }
+  });
+
+  it("stays fast on a very long run of word characters", () => {
+    const line = "ab1-".repeat(50_000);
+    const t0 = performance.now();
+    redactSecrets(line);
+    expect(performance.now() - t0).toBeLessThan(1000);
+  });
+});

@@ -4,6 +4,8 @@
 
 export const MAX_LINES = 300;
 export const HEAD_LINES = 40;
+/** One logical line can be a megabyte of minified output; a copy for an assistant does not need it all. */
+export const MAX_LINE_CHARS = 4000;
 /**
  * Prompt marks kept per pane; older ones are disposed so a long session does not pile them up.
  * It also bounds how many empty Enter presses can sit between now and the last real command.
@@ -81,12 +83,18 @@ export function splitCommand(lines: string[], command: string | null): { command
   return at < 0 ? { command: null, output: lines } : { command, output: lines.slice(at + 1) };
 }
 
-/** Over `max` lines, keeps the first `head` and the rest of the budget from the end. */
+function clipLine(line: string): string {
+  const extra = line.length - MAX_LINE_CHARS;
+  return extra <= 0 ? line : `${line.slice(0, MAX_LINE_CHARS)}… (${extra} more character${extra === 1 ? "" : "s"})`;
+}
+
+/** Clips very long lines, then over `max` lines keeps the first `head` and the rest of the budget from the end. */
 export function capLines(lines: string[], max = MAX_LINES, head = HEAD_LINES): string[] {
-  if (lines.length <= max) return lines;
-  const omitted = lines.length - max;
+  const clipped = lines.map(clipLine);
+  if (clipped.length <= max) return clipped;
+  const omitted = clipped.length - max;
   const note = `… ${omitted} line${omitted === 1 ? "" : "s"} omitted …`;
-  return [...lines.slice(0, head), note, ...lines.slice(lines.length - (max - head))];
+  return [...clipped.slice(0, head), note, ...clipped.slice(clipped.length - (max - head))];
 }
 
 export function formatCopy(header: string, command: string | null, output: string[]): string {

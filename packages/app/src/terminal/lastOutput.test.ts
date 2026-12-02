@@ -106,6 +106,11 @@ describe("capLines", () => {
     expect(out.slice(41)).toEqual(numbered(301).slice(41));
   });
 
+  it("cuts a line longer than 4000 characters and says how much was left out", () => {
+    expect(capLines(["x".repeat(4001)])).toEqual(["x".repeat(4000) + "… (1 more character)"]);
+    expect(capLines(["y".repeat(5000)])[0].endsWith("… (1000 more characters)")).toBe(true);
+  });
+
   it("counts the omitted lines", () => {
     expect(capLines(numbered(500))[40]).toBe("… 200 lines omitted …");
   });
