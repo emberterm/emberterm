@@ -10,8 +10,9 @@ const URL_CREDENTIALS = /(\b[a-z][a-z0-9+.-]{0,19}:\/\/[^\s/:@]+:)([^\s/@]+)(@)/
 const SECRET_FLAG = /(--(?:password|passwd|token|secret|api-?key)(?:=|\s+))([^\s-]\S*)/gi;
 // key = value / key: value, where the key names a secret. The match starts at the keyword (a
 // leading `[\w.-]*` would be quadratic on long unbroken text); the key's own prefix stays in the
-// text. The key may be quoted (JSON). Group 3 is the optional opening quote.
-const KEY_VALUE = /(token|secret|password|passwd|api[_-]?key|private[_-]?key)([\w.-]*["']?\s*[=:]\s*)(["']?)([^\s"']{4,})\3/gi;
+// text. The key may be quoted (JSON), and the quotes may be backslash-escaped when the JSON sits
+// inside a shell string (`curl -d "{\"token\":\"x\"}"`). Group 3 is the optional opening quote.
+const KEY_VALUE = /(token|secret|password|passwd|api[_-]?key|private[_-]?key)([\w.-]*\\?["']?\s*[=:]\s*)(\\?["']?)([^\s"']{4,})\3/gi;
 const KNOWN_PREFIX = /\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16})\b/g;
 // A URL is matched whole, so its parameters (client ids, code challenges) are left readable.
 // No "/" in the run class: file paths are long, often hold digits, and are not secrets.

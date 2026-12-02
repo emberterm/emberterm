@@ -86,6 +86,14 @@ describe("redactSecrets: shapes found by review", () => {
     });
   });
 
+  it("masks JSON typed inside a shell string, where the quotes are backslash-escaped", () => {
+    expect(redactSecrets('curl -d "{\\"api_token\\": \\"abcd1234efgh\\"}"')).toEqual({
+      text: `curl -d "{\\"api_token\\": \\"${MASK}\\"}"`,
+      count: 1,
+    });
+    expect(redactSecrets("curl -d '{\"password\":\"hunter22\"}'")).toEqual({ text: `curl -d '{"password":"${MASK}"}'`, count: 1 });
+  });
+
   it("masks private key variables, password flags, URL credentials and GitLab tokens", () => {
     const hex64 = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
     expect(redactSecrets(`PRIVATE_KEY=${hex64}`)).toEqual({ text: `PRIVATE_KEY=${MASK}`, count: 1 });
