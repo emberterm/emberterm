@@ -9,12 +9,13 @@
     onSplit?: (direction: "horizontal" | "vertical", profileId?: string) => void;
     onOpenSettings?: () => void;
     onPreviewFile?: () => void;
+    onCopyLastOutput?: (raw: boolean) => void;
     profiles?: Profile[];
     defaultProfileId?: string;
   }
 
   let {
-    open, onClose, onNewTab, onSplit, onOpenSettings, onPreviewFile,
+    open, onClose, onNewTab, onSplit, onOpenSettings, onPreviewFile, onCopyLastOutput,
     profiles = [], defaultProfileId = "",
   }: Props = $props();
 
@@ -60,6 +61,21 @@
         kind: "command",
         shortcut: "Ctrl+Shift+M",
         action: () => { onPreviewFile?.(); onClose(); },
+      },
+      {
+        id: "copy.lastOutput",
+        label: "Copy last command + output",
+        section: "Commands",
+        kind: "command",
+        shortcut: "Ctrl+Shift+E",
+        action: () => { onCopyLastOutput?.(false); onClose(); },
+      },
+      {
+        id: "copy.lastOutputRaw",
+        label: "Copy last command + output (raw, no masking)",
+        section: "Commands",
+        kind: "command",
+        action: () => { onCopyLastOutput?.(true); onClose(); },
       },
       {
         id: "settings.open",

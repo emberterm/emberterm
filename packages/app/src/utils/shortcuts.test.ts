@@ -18,6 +18,13 @@ describe("shortcutFor", () => {
     expect(SHORTCUTS.find((s) => s.action === "previewFile")?.keys).toBe("Ctrl+Shift+M");
   });
 
+  it("Ctrl+Shift+E (Cmd on macOS) copies the last command and its output", () => {
+    expect(shortcutFor(ev({ ctrlKey: true, shiftKey: true, key: "E", code: "KeyE" }))).toBe("copyLastOutput");
+    expect(shortcutFor(ev({ metaKey: true, shiftKey: true, key: "E", code: "KeyE" }))).toBe("copyLastOutput");
+    expect(shortcutFor(ev({ ctrlKey: true, key: "e", code: "KeyE" }))).toBeNull(); // needs Shift
+    expect(SHORTCUTS.find((s) => s.action === "copyLastOutput")?.keys).toBe("Ctrl+Shift+E");
+  });
+
   it("uses Cmd the same way as Ctrl", () => {
     expect(shortcutFor(ev({ metaKey: true, shiftKey: true, key: "T", code: "KeyT" }))).toBe("newTab");
   });
