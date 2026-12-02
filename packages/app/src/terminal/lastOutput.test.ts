@@ -132,6 +132,27 @@ describe("createPromptMarks().capture", () => {
     expect(got.lines).toHaveLength(4);
   });
 
+  it("skips empty prompts that are several lines tall once the shell has reported a command", () => {
+    const marks = createPromptMarks();
+    marks.add(fakeMarker(0));
+    marks.add(fakeMarker(4)); // span 0..3 is "cf login" and its output
+    marks.setCommand("cf login");
+    marks.add(fakeMarker(7)); // empty Enter under a three-line prompt: no command reported
+    marks.add(fakeMarker(10));
+    const rows = ["", "u@pc ~", "$ cf login", "out", "", "u@pc ~", "$ ", "", "u@pc ~", "$ ", "", "u@pc ~", "$ "];
+    const got = marks.capture(fakeBuffer(rows), false);
+    expect(got.command).toBe("cf login");
+    expect(got.lines).toEqual(["", "u@pc ~", "$ cf login", "out"]);
+  });
+
+  it("accepts a multi-line span with no reported command when the shell never reports any", () => {
+    const marks = createPromptMarks();
+    marks.add(fakeMarker(0));
+    marks.add(fakeMarker(3));
+    const got = marks.capture(fakeBuffer(["$ ls", "a", "b", "$ "]), false);
+    expect(got).toEqual({ mode: "marks", command: null, lines: ["$ ls", "a", "b"] });
+  });
+
   it("keeps a one-line span when the shell reported its command (cd has no output)", () => {
     const marks = createPromptMarks();
     marks.add(fakeMarker(0));

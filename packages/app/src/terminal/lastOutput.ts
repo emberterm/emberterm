@@ -112,11 +112,14 @@ export function createPromptMarks(): PromptMarks {
       if (busy && live.length > 0) {
         return { mode: "marks", command: null, lines: readLines(buf, live[live.length - 1].marker.line, end) };
       }
-      // Newest span first. A span with no reported command and a single line is an empty Enter.
+      // Newest span first. Once the shell has reported any command, a span without one is an empty
+      // Enter, however tall the prompt is (Git Bash's default is three lines). A shell that never
+      // reports commands cannot tell us, so there a span of one line is taken to be an empty prompt.
+      const reports = live.some((e) => e.command !== null);
       for (let i = live.length - 1; i >= 1; i--) {
         const lines = readLines(buf, live[i - 1].marker.line, live[i].marker.line);
         const command = live[i].command;
-        if (command !== null || lines.length > 1) return { mode: "marks", command, lines };
+        if (command !== null || (!reports && lines.length > 1)) return { mode: "marks", command, lines };
       }
       return { mode: "fallback", command: null, lines: readLines(buf, end - MAX_LINES, end) };
     },

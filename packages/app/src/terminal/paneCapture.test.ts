@@ -67,6 +67,17 @@ describe("attachPaneCapture with a real xterm buffer", () => {
     expect(copied()).toBe(`Shell\n$ cf login\n${url}`);
   });
 
+  it("skips empty Enter presses under a three-line prompt like Git Bash's default", async () => {
+    const prompt = (cmd?: string) => `${A}${cmd ? E(cmd) : ""}\r\n\x1b[32muser@pc MINGW64 ~/api\x1b[0m\r\n$ `;
+    await write(`${prompt()}cf login\r\n${C}Opening…\r\n`);
+    await write(`${prompt("cf login")}\r\n`);
+    await write(`${prompt()}\r\n`);
+    await write(`${prompt()}\r\n`);
+    await write(prompt());
+    await copyLastOutput("s1", { raw: false });
+    expect(copied()).toBe("Shell\n$ cf login\nOpening…");
+  });
+
   it("copies from the last prompt while the shell says a command is running", async () => {
     await write(`${A}~ $ cf login\r\n${C}Opening browser…\r\n`);
     markPaneBusy("s1", true);
