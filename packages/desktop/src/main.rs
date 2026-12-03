@@ -11,6 +11,7 @@ mod preview_path;
 mod profile;
 mod releases;
 mod session_store;
+mod session_write;
 mod state;
 mod terminal;
 mod watcher;
@@ -48,7 +49,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             ipc::session_create,
-            ipc::session_write,
+            session_write::session_write,
             ipc::session_resize,
             ipc::session_close,
             ipc::session_busy,

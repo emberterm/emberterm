@@ -63,28 +63,6 @@ pub async fn session_create(
 }
 
 #[tauri::command]
-pub async fn session_write(
-    id: SessionId,
-    data: Vec<u8>,
-    state: State<'_, AppState>,
-) -> Result<(), String> {
-    // Clone Arc while holding sessions lock, then release before locking writer.
-    let writer_arc = {
-        let sessions = lock_or_recover(&state.sessions);
-        sessions
-            .get(&id)
-            .ok_or_else(|| format!("session {id} not found"))?
-            .writer
-            .clone()
-    };
-    let mut writer = lock_or_recover(&writer_arc);
-    use std::io::Write;
-    writer.write_all(&data).map_err(|e| e.to_string())?;
-    writer.flush().map_err(|e| e.to_string())?;
-    Ok(())
-}
-
-#[tauri::command]
 pub async fn session_resize(
     id: SessionId,
     cols: u16,
