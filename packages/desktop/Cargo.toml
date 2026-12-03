@@ -39,10 +39,3 @@ sysinfo = { version = "0.36.1", default-features = false, features = ["system"] 
 
 [dev-dependencies]
 tempfile = "3"
-
-[profile.release]
-panic = "unwind"
-codegen-units = 1
-lto = true
-opt-level = "s"
-strip = true
