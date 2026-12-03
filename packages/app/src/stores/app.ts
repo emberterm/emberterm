@@ -41,6 +41,12 @@ export const activeCwd = derived(
   ($tab) => $tab?.cwd ?? "",
 );
 
+// Session ids of the active tab's panes as "a|b": a string, so subscribers re-run only when it changes.
+export const activePaneIds = derived(
+  activeTab,
+  ($tab) => [$tab?.sessionId, $tab?.splitSessionId].filter(Boolean).join("|"),
+);
+
 export const activeShell = derived(
   activeTab,
   ($tab) => $tab?.shell ?? "",

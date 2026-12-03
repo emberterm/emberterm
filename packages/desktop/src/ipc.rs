@@ -248,29 +248,28 @@ pub async fn git_status(cwd: String) -> Result<GitStatus, String> {
             return no_repo;
         };
 
-        // Branch name
-        let branch = git_run(cwd, &["rev-parse", "--abbrev-ref", "HEAD"])
-            .filter(|b| !b.is_empty() && b != "HEAD");
-
-        if branch.is_none() {
+        // Branch and dirty flag (staged, unstaged or untracked) from one process.
+        let Some(status) =
+            git_run(cwd, &crate::git::STATUS_ARGS).map(|s| crate::git::parse_status(&s))
+        else {
+            return no_repo;
+        };
+        if status.branch.is_none() {
             return no_repo;
         }
 
-        // Any uncommitted changes (staged or unstaged)?
-        let dirty = crate::git::command(cwd)
-            .args(["status", "--porcelain"])
-            .output()
-            .map(|o| o.status.success() && !o.stdout.is_empty())
-            .unwrap_or(false);
-
-        // Line counts vs HEAD (staged + unstaged)
-        let (insertions, deletions) = git_run(cwd, &["diff", "HEAD", "--shortstat"])
-            .map(|s| parse_shortstat(&s))
-            .unwrap_or((0, 0));
+        // Line counts vs HEAD (staged + unstaged); a clean tree has none, so skip the process.
+        let (insertions, deletions) = if status.dirty {
+            git_run(cwd, &["diff", "HEAD", "--shortstat"])
+                .map(|s| parse_shortstat(&s))
+                .unwrap_or((0, 0))
+        } else {
+            (0, 0)
+        };
 
         GitStatus {
-            branch,
-            dirty,
+            branch: status.branch,
+            dirty: status.dirty,
             insertions,
             deletions,
         }

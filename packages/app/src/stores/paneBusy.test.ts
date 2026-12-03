@@ -16,6 +16,14 @@ describe("onPaneIdle", () => {
     markPaneBusy("s1", false);
     expect(cb).toHaveBeenCalledTimes(1);
   });
+
+  it("says which pane went idle", () => {
+    const cb = vi.fn();
+    const off = onPaneIdle(cb);
+    markPaneBusy("s2", false);
+    expect(cb).toHaveBeenCalledWith("s2");
+    off();
+  });
 });
 
 describe("isPaneBusy", () => {
