@@ -67,7 +67,9 @@ fn a_synchronized_frame_is_held_until_it_ends() {
     let mut b = Batch::default();
     b.push(b"\x1b[?2026hpart1", t0);
     b.push(b"part2", t0 + ms(20));
-    assert_eq!(b.due_at(), None);
+    assert_eq!(b.pending_len(), 0);
+    // Nothing is due until the frame ends, apart from the safety deadline.
+    assert_eq!(b.due_at(), Some(t0 + SYNC_TIMEOUT));
     b.push(b"part3\x1b[?2026l", t0 + ms(40));
     assert_eq!(
         b.take(t0 + ms(40)),
@@ -84,6 +86,104 @@ fn a_frame_is_queued_whole_behind_plain_output() {
     assert_eq!(b.pending_len(), b"before ".len());
     b.push(b"\x1b[?2026l", t0);
     assert_eq!(b.take(t0), b"before \x1b[?2026hframe\x1b[?2026l");
+}
+
+// ── Batch: DEC 2026 frames that misbehave ───────────────────────────────────
+
+#[test]
+fn an_end_marker_split_across_reads_still_ends_the_frame() {
+    let t0 = Instant::now();
+    let mut b = Batch::default();
+    b.push(b"\x1b[?2026hframe body\x1b[?20", t0);
+    b.push(b"26l", t0);
+    assert!(!b.in_sync, "the frame never ended");
+    b.push(b"user@host:~$ ", t0 + ms(50));
+    assert_eq!(
+        b.take(t0 + ms(50)),
+        b"\x1b[?2026hframe body\x1b[?2026luser@host:~$ "
+    );
+}
+
+#[test]
+fn a_begin_marker_split_across_reads_still_starts_a_frame() {
+    let t0 = Instant::now();
+    let mut b = Batch::default();
+    b.push(b"before \x1b[?20", t0);
+    b.push(b"26hframe", t0);
+    assert!(b.in_sync, "the frame was not held");
+    b.push(b"\x1b[?2026l", t0);
+    assert_eq!(b.take(t0), b"before \x1b[?2026hframe\x1b[?2026l");
+}
+
+#[test]
+fn a_marker_is_found_whichever_byte_it_is_split_at() {
+    let (begin, end) = (b"\x1b[?2026h", b"\x1b[?2026l");
+    for at in 1..begin.len() {
+        let t0 = Instant::now();
+        let mut b = Batch::default();
+        b.push(&begin[..at], t0);
+        b.push(&begin[at..], t0);
+        assert!(b.in_sync, "begin split at {at} was missed");
+        b.push(&end[..at], t0);
+        b.push(&end[at..], t0);
+        assert!(!b.in_sync, "end split at {at} was missed");
+    }
+}
+
+#[test]
+fn text_that_only_looks_like_a_marker_does_not_start_a_frame() {
+    let t0 = Instant::now();
+    let mut b = Batch::default();
+    b.push(b"[?2026h without the escape byte", t0);
+    assert!(!b.in_sync);
+    assert_eq!(b.take(t0), b"[?2026h without the escape byte");
+}
+
+#[test]
+fn a_frame_that_never_ends_is_released_at_the_deadline() {
+    let t0 = Instant::now();
+    let mut b = Batch::default();
+    b.push(b"\x1b[?2026hhalf a frame", t0);
+    assert_eq!(b.due_at(), Some(t0 + SYNC_TIMEOUT));
+    assert_eq!(b.take(t0 + SYNC_TIMEOUT), b"\x1b[?2026hhalf a frame");
+    assert!(!b.in_sync);
+    b.push(b"prompt> ", t0 + SYNC_TIMEOUT + ms(1));
+    assert_eq!(b.take(t0 + SYNC_TIMEOUT + ms(1)), b"prompt> ");
+}
+
+#[test]
+fn output_after_the_deadline_goes_out_behind_the_stale_frame() {
+    let t0 = Instant::now();
+    let mut b = Batch::default();
+    b.push(b"\x1b[?2026hstale", t0);
+    b.push(b" then more", t0 + SYNC_TIMEOUT + ms(5));
+    assert!(!b.in_sync);
+    assert_eq!(
+        b.take(t0 + SYNC_TIMEOUT + ms(5)),
+        b"\x1b[?2026hstale then more"
+    );
+}
+
+#[test]
+fn a_frame_that_never_ends_cannot_grow_without_bound() {
+    let t0 = Instant::now();
+    let mut b = Batch::default();
+    b.push(b"\x1b[?2026h", t0);
+    for _ in 0..(MAX_SYNC / 8192 + 2) {
+        b.push(&[b'x'; 8192], t0);
+    }
+    assert!(!b.in_sync);
+    assert!(b.sync_buf.is_empty());
+    assert!(b.pending_len() >= MAX_SYNC);
+}
+
+#[test]
+fn a_finished_frame_leaves_no_deadline_behind() {
+    let t0 = Instant::now();
+    let mut b = Batch::default();
+    b.push(b"\x1b[?2026hok\x1b[?2026l", t0);
+    b.take(t0);
+    assert_eq!(b.due_at(), None);
 }
 
 // ── OutputPipe: threads ─────────────────────────────────────────────────────
@@ -142,6 +242,38 @@ fn close_flushes_pending_output_without_waiting() {
     pipe.close();
     assert_eq!(pipe.next_batch().as_deref(), Some(&b"tail"[..]));
     assert_eq!(pipe.next_batch(), None);
+}
+
+#[test]
+fn close_flushes_a_frame_that_was_still_open() {
+    let pipe = OutputPipe::default();
+    assert!(pipe.push(b"\x1b[?2026hlast words before the shell exits"));
+    pipe.close();
+    assert_eq!(
+        pipe.next_batch().as_deref(),
+        Some(&b"\x1b[?2026hlast words before the shell exits"[..])
+    );
+    assert_eq!(pipe.next_batch(), None);
+}
+
+#[test]
+fn the_sender_wakes_for_the_deadline_of_an_open_frame() {
+    let pipe = OutputPipe::default();
+    assert!(pipe.push(b"\x1b[?2026hstuck"));
+    let start = Instant::now();
+    assert_eq!(pipe.next_batch().as_deref(), Some(&b"\x1b[?2026hstuck"[..]));
+    let waited = start.elapsed();
+    assert!(
+        waited >= SYNC_TIMEOUT - ms(20),
+        "released too early: {waited:?}"
+    );
+    assert!(waited < SYNC_TIMEOUT * 5, "released too late: {waited:?}");
+}
+
+/// `apply_sync` for a chunk that starts a fresh read (no marker split from an earlier one).
+fn detect_sync(chunk: &[u8], in_sync: &mut bool, sync_buf: &mut Vec<u8>) -> bool {
+    let (has_begin, has_end) = markers(&[], chunk);
+    apply_sync(chunk, has_begin, has_end, in_sync, sync_buf)
 }
 
 // ── detect_sync ─────────────────────────────────────────────────────────────
