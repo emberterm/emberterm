@@ -23,7 +23,7 @@ tabs, splits, folders and your last commands. No account, no telemetry. It is bu
 - **Markdown preview:** Ctrl+click a `.md` name in the output, or press Ctrl+Shift+M, to read the file rendered beside the terminal; it reloads when the file changes. A setting can open it after `cat README.md`
 - **Tabs you can manage:** drag to reorder, Duplicate from the right-click menu, and a dot marks a tab that is running a command or has new output; closing a tab with a program running asks first
 - **Copy, paste, find:** Ctrl+C (with a selection) / Ctrl+Shift+C, Ctrl+V, a right-click menu, Ctrl+Shift+F to search the scrollback, and Ctrl+click opens links. Ctrl+Shift+E copies the last command and its output as text (secrets masked), for pasting into an AI assistant
-- **Stays fast under load:** WebGL rendering, and heavy output is batched so a flood does not freeze the window
+- **Stays fast under load:** WebGL rendering, heavy output is batched so a flood does not freeze the window, and large pastes, window resizes and git lookups stay cheap
 - **Themes:** 7 built-in, or paste any VS Code theme JSON; the choice is remembered
 - **Settings you would expect:** fixed-width font picker, font size, padding, cursor, scrollback, bell, keymap reference
 - **Command palette:** Ctrl+Shift+P for tabs, profiles, splits, themes and the Markdown preview

@@ -4,6 +4,14 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-03
+
+### Highlights
+
+- **Copy last command + output:** press Ctrl+Shift+E to copy the last command and what it printed as text, with obvious secrets masked, ready to paste into an AI assistant.
+- **Smaller and lighter:** the Windows executable is about a third smaller (16.4 MiB to 11.2 MiB), the status bar starts fewer `git` processes, and window resizes and large pastes cost much less.
+- **No more frozen panes:** a pane no longer stops updating when a program's synchronized-output frame is split across reads or never ends.
+
 ### Added
 
 - **Copy last command + output:** press Ctrl+Shift+E, or use the right-click menu or the command palette, to copy the last command and what it printed as text, ready to paste into an AI assistant. Obvious secrets are masked, and a "raw" variant skips masking. It uses the prompt marks from Git Bash, WSL and PowerShell; elsewhere (cmd, or after `clear`) it copies the last screen.
