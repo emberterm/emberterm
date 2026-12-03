@@ -18,5 +18,5 @@ Report:
 
 Notes:
 - A release build takes several minutes.
-- The `[profile.release]` block in `packages/desktop/Cargo.toml` is ignored by Cargo (profiles belong in
-  the workspace root `Cargo.toml`), so it does not apply LTO or strip today. Do not quote it as fact.
+- The release profile (LTO, one codegen unit, stripped) is in the workspace root `Cargo.toml`, so a
+  release build is slower to compile than a debug one and the binary is much smaller.

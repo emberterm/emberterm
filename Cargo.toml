@@ -1,3 +1,12 @@
 [workspace]
 members = ["packages/desktop"]
 resolver = "2"
+
+# Profiles only take effect here: Cargo ignores them in a workspace member.
+[profile.release]
+# The PTY threads rely on `OnDrop` running while a panic unwinds.
+panic = "unwind"
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true
