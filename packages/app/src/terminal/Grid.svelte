@@ -14,6 +14,7 @@
   import { getOutputSink } from "./outputSink.js";
   import { openExternalLink } from "./links.js";
   import { attachWebgl } from "./webglRenderer.js";
+  import { createPtySizer, type PtySizer } from "./ptySizer.js";
   import { terminalConfig } from "../stores/terminalConfigStore.js";
   import { terminalPadding } from "../theme/paddingStore.js";
   import { parseOsc7, parseOsc52, parseOsc133, parseOsc133Command } from "../utils/osc.js";
@@ -53,6 +54,8 @@
   let term = $state<Terminal | undefined>(undefined);
   /** Exposed so the font-change effect can call fitAddon.fit() after resize. */
   let fa = $state<FitAddon | undefined>(undefined);
+  /** Sends the grid size to the PTY; the font, padding and tab-shown effects below share it. */
+  let ptySizer: PtySizer | undefined;
   let searchAddon = $state<SearchAddon | undefined>(undefined);
   // One notice per pane, so a program that keeps asking cannot flood the toasts.
   let osc52Warned = false;
@@ -66,6 +69,8 @@
     let mounted = true;
     let unlistenExit: (() => void) | undefined;
     let resizeObserver: ResizeObserver | undefined;
+    const sizer = createPtySizer((cols, rows) => sessionResize(sid, cols, rows));
+    ptySizer = sizer;
 
     (async () => {
       const cfg = get(fontConfig);
@@ -158,13 +163,16 @@
       });
 
       resizeObserver = new ResizeObserver(() => {
+        // A hidden tab keeps its size (xterm's and the PTY's agree) until it is shown: the effects
+        // below fit and send then. Hidden tabs stay laid out, so without this each one resized per tick.
+        if (!paneActive) return;
         fitAddon!.fit();
-        sessionResize(sid, t.cols, t.rows).catch(console.error);
+        sizer.push(t.cols, t.rows);
         onResize?.(t.cols, t.rows);
       });
       resizeObserver.observe(container);
 
-      await sessionResize(sid, t.cols, t.rows);
+      sizer.flush(t.cols, t.rows);
       onResize?.(t.cols, t.rows);
 
       if (!mounted) {
@@ -183,6 +191,8 @@
       forgetPane(sid);
       forgetPaneCapture(sid);
       forgetPaneNonce(sid);
+      sizer.cancel();
+      ptySizer = undefined;
       fa = undefined;
       searchAddon = undefined;
       getOutputSink(sid)?.detach();
@@ -210,7 +220,7 @@
     term.options.lineHeight = lineHeight;
     fa.fit();
     // Font changes affect cell dimensions, so update the PTY size.
-    sessionResize(paneSession, term.cols, term.rows).catch(console.error);
+    ptySizer?.flush(term.cols, term.rows);
     untrack(() => onResize)?.(term.cols, term.rows);
   });
 
@@ -219,7 +229,7 @@
     void $terminalPadding;
     if (!term || !fa) return;
     fa.fit();
-    sessionResize(paneSession, term.cols, term.rows).catch(console.error);
+    ptySizer?.flush(term.cols, term.rows);
     untrack(() => onResize)?.(term.cols, term.rows);
   });
 
@@ -240,7 +250,7 @@
     const detach = attachWebgl(term);
     // WebGL rounds cells to whole device pixels, so the grid size can change: re-fit, tell the PTY.
     fa.fit();
-    sessionResize(paneSession, term.cols, term.rows).catch(console.error);
+    ptySizer?.flush(term.cols, term.rows);
     untrack(() => onResize)?.(term.cols, term.rows);
     return detach;
   });
