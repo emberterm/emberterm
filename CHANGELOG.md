@@ -8,6 +8,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 - **Copy last command + output:** press Ctrl+Shift+E, or use the right-click menu or the command palette, to copy the last command and what it printed as text, ready to paste into an AI assistant. Obvious secrets are masked, and a "raw" variant skips masking. It uses the prompt marks from Git Bash, WSL and PowerShell; elsewhere (cmd, or after `clear`) it copies the last screen.
 
+### Fixed
+
+- **Terminal output:** a pane no longer freezes when a program's synchronized-output frame (DEC 2026) ends in a different read than it starts, or never ends. A frame that stays open is shown after 200 ms or 1 MB, and the last output before a shell exits is no longer dropped. (#70)
+
 ## [1.3.1] - 2026-11-25
 
 ### Highlights
