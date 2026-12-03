@@ -31,7 +31,8 @@ The project is a **pnpm + Cargo workspace**:
 packages/desktop/src/
   main.rs                ← Tauri entry, plugins, AppState registration
   state.rs               ← AppState (sessions, config, profiles, startup warnings), lock_or_recover
-  ipc.rs                 ← most #[tauri::command] handlers (font_list is in fonts.rs, the preview commands in preview.rs)
+  ipc.rs                 ← most #[tauri::command] handlers (font_list is in fonts.rs, the preview commands in preview.rs, session_write in session_write.rs)
+  session_write.rs       ← session_write: the input bytes are the raw request body, the session id is the `id` header
   fonts.rs               ← font_list: installed font families (fontdb), for the font picker
   fsutil.rs              ← write_atomic, quarantine, load_user_file, StartupWarning
   git.rs                 ← the git command for the status bar (no fsmonitor, no locks, no console flash) and safe_cwd (never a network path)
@@ -60,8 +61,9 @@ packages/app/src/
     app.ts               ← tabs, activeCwd, toasts, split/rename updaters
     update.ts            ← the one updater instance (state outlives the Settings panel, so a download survives closing it)
     sessionSnapshot.ts   ← tabs → SavedSession (session.json shape)
-    terminalConfigStore.ts, gitStatus.ts
-    paneBusy.ts          ← per-pane "command running" from OSC 133, not reactive
+    terminalConfigStore.ts
+    gitStatus.ts         ← git info for the status bar: one lookup per folder at a time, one follow-up for a burst; followGit refreshes when a pane of the active tab is back at a prompt
+    paneBusy.ts          ← per-pane "command running" from OSC 133, not reactive (onPaneIdle tells which pane went idle)
   session/
     autosave.ts          ← debounced save with flush/suspend
     profiles.ts          ← pickProfile: requested id → default → first
@@ -79,6 +81,7 @@ packages/app/src/
     FindBar.svelte, TermMenu.svelte   ← scrollback search, right-click menu
     termKeys.ts          ← copy / paste / find key chords
     outputSink.ts        ← per-session byte sink (buffers until Grid attaches)
+    ptySizer.ts          ← tells the PTY the grid size: skips a size already sent, throttles a drag; a hidden tab is not resized until it is shown
     webglRenderer.ts     ← WebGL only while the tab is shown (the webview allows ~16 contexts); DOM renderer otherwise
     links.ts             ← http(s) links go through the opener plugin, nothing else
     previewLinks.ts      ← xterm link provider: Ctrl+click on a .md name in the output
@@ -223,8 +226,8 @@ Closing a tab asks first when `paneBusy` says a command is running; shells witho
 | Function | Returns | Notes |
 |---|---|---|
 | `sessionCreate({ profileId?, cwd?, history?, nonce?, onOutput })` | `Promise<string>` | output arrives as raw bytes on a Channel; `history` seeds the new shell, `nonce` authenticates its command marks |
-| `sessionWrite(id, bytes)` | `Promise<void>` | |
-| `sessionResize(id, cols, rows)` | `Promise<void>` | |
+| `sessionWrite(id, bytes)` | `Promise<void>` | bytes are the raw request body and the id a header (a `Vec<u8>` argument would travel as a JSON number array, 4x the size) |
+| `sessionResize(id, cols, rows)` | `Promise<void>` | called through `terminal/ptySizer.ts`: repeats are skipped and a drag is limited to one per 100 ms |
 | `sessionClose(id)` | `Promise<void>` | |
 | `sessionAck(id, bytes)` | `Promise<void>` | xterm parsed this many more bytes; the reader waits on it under a flood |
 | `sessionBusy(id)` | `Promise<boolean>` | child process running under the shell (fallback when no OSC 133) |
