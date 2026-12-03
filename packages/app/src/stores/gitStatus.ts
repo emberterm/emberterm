@@ -1,5 +1,6 @@
 import { writable } from "svelte/store";
 import { gitStatus } from "../ipc/client.js";
+import { onPaneIdle } from "./paneBusy.js";
 
 export interface GitInfo {
   branch: string;
@@ -12,19 +13,62 @@ const EMPTY: GitInfo = { branch: "", dirty: false, insertions: 0, deletions: 0 }
 
 export const gitInfo = writable<GitInfo>({ ...EMPTY });
 
-let latest = 0;
+/** The folder the status bar currently shows; an answer for any other folder is dropped. */
+let wanted = "";
 
-/** Looks up git info for `cwd`; an answer for a folder the user has since left is dropped. */
-export async function refreshGit(cwd: string): Promise<void> {
-  const mine = ++latest;
-  if (!cwd) {
-    gitInfo.set({ ...EMPTY });
-    return;
-  }
+interface Lookup {
+  cwd: string;
+  /** Another refresh for this folder was asked for while this one ran. */
+  again: boolean;
+  done: Promise<void>;
+}
+let running: Lookup | null = null;
+
+async function lookup(cwd: string): Promise<void> {
   try {
     const s = await gitStatus(cwd);
-    if (mine === latest) gitInfo.set({ branch: s.branch ?? "", dirty: s.dirty, insertions: s.insertions, deletions: s.deletions });
+    if (cwd === wanted) gitInfo.set({ branch: s.branch ?? "", dirty: s.dirty, insertions: s.insertions, deletions: s.deletions });
   } catch {
-    if (mine === latest) gitInfo.set({ ...EMPTY });
+    if (cwd === wanted) gitInfo.set({ ...EMPTY });
   }
+}
+
+function start(cwd: string): Promise<void> {
+  const run: Lookup = { cwd, again: false, done: Promise.resolve() };
+  run.done = (async () => {
+    await lookup(cwd);
+    if (running === run) running = null;
+    // Each lookup spawns git, so a burst of prompts costs one more lookup, not one per prompt.
+    if (run.again && wanted === cwd) await start(cwd);
+  })();
+  running = run;
+  return run.done;
+}
+
+/** Looks up git info for `cwd`; an answer for a folder the user has since left is dropped. */
+export function refreshGit(cwd: string): Promise<void> {
+  wanted = cwd;
+  if (!cwd) {
+    gitInfo.set({ ...EMPTY });
+    return Promise.resolve();
+  }
+  if (running?.cwd === cwd) {
+    running.again = true;
+    return running.done;
+  }
+  return start(cwd);
+}
+
+/**
+ * Shows git info for `cwd` and keeps it current: git checkout and commit change the branch and
+ * the dirty state, not the folder, so it looks again when a pane of the active tab is back at a
+ * prompt. A pane in another tab cannot have changed what this bar shows. `paneIds` is the active
+ * tab's session ids joined with "|". Returns the unsubscribe.
+ */
+export function followGit(cwd: string, paneIds: string): () => void {
+  const panes = new Set(paneIds.split("|"));
+  void refreshGit(cwd);
+  return onPaneIdle((sessionId) => {
+    if (panes.has(sessionId)) void refreshGit(cwd);
+  });
 }

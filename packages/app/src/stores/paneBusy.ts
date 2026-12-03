@@ -2,17 +2,17 @@
 // it is only read at the moment the user closes a tab.
 const marks = new Map<string, boolean>();
 
-const idleListeners = new Set<() => void>();
+const idleListeners = new Set<(sessionId: string) => void>();
 
-/** Runs `fn` whenever a shell reports it is back at a prompt; returns the unsubscribe. */
-export function onPaneIdle(fn: () => void): () => void {
+/** Runs `fn` with the pane's session id whenever a shell reports it is back at a prompt; returns the unsubscribe. */
+export function onPaneIdle(fn: (sessionId: string) => void): () => void {
   idleListeners.add(fn);
   return () => idleListeners.delete(fn);
 }
 
 export function markPaneBusy(sessionId: string, busy: boolean) {
   marks.set(sessionId, busy);
-  if (!busy) idleListeners.forEach((fn) => fn());
+  if (!busy) idleListeners.forEach((fn) => fn(sessionId));
 }
 
 export function forgetPane(sessionId: string) {

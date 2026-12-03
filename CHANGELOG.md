@@ -11,6 +11,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Changed
 
 - **Release build:** the release profile (LTO, one codegen unit, size optimization, stripped symbols) was in a place Cargo ignores, so it never applied. It now does, and the Windows executable is about a third smaller (16.4 MiB to 11.2 MiB). (#71)
+- **Git status bar:** the branch and change counts now cost one `git` process on a clean folder (two when files changed) instead of three, and only a prompt in the visible tab triggers a lookup. Background tabs no longer spawn git, and a burst of prompts runs one follow-up lookup instead of one each. (#72)
 
 ### Fixed
 

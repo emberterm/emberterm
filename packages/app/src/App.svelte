@@ -9,7 +9,7 @@
   import { formatWarning } from "./utils/warnings.js";
   import { shortcutFor } from "./utils/shortcuts.js";
   import { closeWindowWhenEmpty } from "./session/closeWindow.js";
-  import { isPaneBusy, onPaneIdle } from "./stores/paneBusy.js";
+  import { isPaneBusy } from "./stores/paneBusy.js";
   import { sessionClose, sessionBusy, configIsFirstRun, configGet, profileList, startupWarnings, sessionLoad, sessionSave, type Profile } from "./ipc/client.js";
   import { loadFontConfig } from "./theme/fontStore.js";
   import { loadTerminalConfig } from "./stores/terminalConfigStore.js";
@@ -17,7 +17,7 @@
   import { loadThemeConfig } from "./theme/store.js";
   import { removeOutputSink } from "./terminal/outputSink.js";
   import ConfirmDialog from "./chrome/ConfirmDialog.svelte";
-  import { gitInfo, refreshGit } from "./stores/gitStatus.js";
+  import { gitInfo, followGit } from "./stores/gitStatus.js";
   import { terminalConfig } from "./stores/terminalConfigStore.js";
   import { shouldConfirmClose } from "./session/confirmClose.js";
   import { spawnPane } from "./session/spawnPane.js";
@@ -31,7 +31,7 @@
   import { toSnapshot, clampActiveTab, type SavedSession, type SavedTab } from "./stores/sessionSnapshot.js";
   import { onProfilesUpdated, onConfigUpdated, onAppWarning } from "./ipc/events.js";
   import {
-    tabs, activeTab, activeCwd, activeShell,
+    tabs, activeTab, activeCwd, activePaneIds, activeShell,
     addTab, removeTab, activateTab, moveTab, setPaneCwd, setTabTitle,
     restoreTabHistory,
     setTabSplit, clearTabSplit, pushToast, restoreCustomTitle,
@@ -54,8 +54,8 @@
   }
 
 
-  // Also refresh when a command ends: git checkout/commit change branch and dirty state, not the folder.
-  $effect(() => { const cwd = $activeCwd; refreshGit(cwd); return onPaneIdle(() => refreshGit(cwd)); });
+  // Also refresh when a command ends in the active tab: git checkout/commit change branch and dirty state, not the folder.
+  $effect(() => followGit($activeCwd, $activePaneIds));
 
   async function loadDefaultProfileId() {
     try {
