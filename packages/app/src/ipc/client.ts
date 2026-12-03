@@ -22,8 +22,9 @@ export async function sessionCreate(opts: {
   return invoke("session_create", { profileId: opts.profileId ?? null, cwd: opts.cwd ?? null, history: opts.history ?? null, nonce: opts.nonce ?? null, onOutput: channel });
 }
 
+/** The bytes go as the raw request body (arguments would become a JSON array of numbers, 4x the size). */
 export async function sessionWrite(id: SessionId, data: Uint8Array): Promise<void> {
-  return invoke("session_write", { id, data: Array.from(data) });
+  return invoke("session_write", data, { headers: { id } });
 }
 
 export async function sessionResize(id: SessionId, cols: number, rows: number): Promise<void> {
