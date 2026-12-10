@@ -8,6 +8,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 - **Split panes:** splitting a tab or closing its split no longer clears the left pane. Its scrollback is kept, and a full-screen program in it (vim, an AI coding CLI) keeps its screen and its mouse and paste modes. (#83)
 - **zsh:** zsh (the macOS default) now gets its own hook, so its folder and last commands are restored, the status bar shows its folder and branch, and closing a tab knows when a command is running. Before, it got the bash hook, which zsh ignores, and the restored history stayed in the environment of every program it started. Plain `sh` no longer gets that environment either. On macOS, a profile with no arguments starts zsh or bash as a login shell, so `~/.zprofile` (Homebrew's `PATH`) is read. (#84)
+- **Second launch:** starting EmberTerm while it is already running now brings the open window to the front instead of opening a second one. Two windows each saved their own tabs over the same `session.json`, so whichever closed last decided what came back. (#85)
 
 ### Security
 

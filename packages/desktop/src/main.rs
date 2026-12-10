@@ -25,6 +25,11 @@ fn main() {
         .init();
 
     tauri::Builder::default()
+        // First, so a second launch exits before any other plugin runs: two instances would each
+        // autosave over the one session.json. The running one comes to the front instead.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            focus_main_window(app)
+        }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -74,4 +79,20 @@ fn main() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running EmberTerm");
+}
+
+fn focus_main_window(app: &tauri::AppHandle) {
+    use tauri::Manager;
+
+    let Some(window) = app.get_webview_window("main") else {
+        tracing::warn!("second launch: no main window to focus");
+        return;
+    };
+    let shown = window
+        .unminimize()
+        .and_then(|()| window.show())
+        .and_then(|()| window.set_focus());
+    if let Err(e) = shown {
+        tracing::warn!("second launch: could not focus the main window: {e}");
+    }
 }
