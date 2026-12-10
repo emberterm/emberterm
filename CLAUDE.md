@@ -5,7 +5,7 @@
 EmberTerm is a lightweight terminal for daily use, Windows first with a universal macOS build (ad-hoc signed, not notarized): Tauri 2 (Rust) + Svelte 5 + xterm.js, built on `portable-pty`. Many tabs with different shells (Git Bash, WSL, pwsh, cmd on Windows; the login shell on macOS), split panes, and the previous session restored on reopen: tabs, splits, folders and each pane's last commands. It replaces Tabby, which failed to launch after updates and forgot sessions.
 
 **Stack:**
-- Rust `1.85`: `tauri 2`, `portable-pty 0.9`, `serde`, `anyhow`/`thiserror`, `notify`, `tracing`, `sysinfo`, `fontdb`; Tauri plugins: opener, clipboard-manager (read), window-state, updater (no `zip` feature, see Cargo.toml), process, dialog
+- Rust `1.85`: `tauri 2`, `portable-pty 0.9`, `serde`, `anyhow`/`thiserror`, `notify`, `tracing`, `sysinfo`, `fontdb`; Tauri plugins: opener, clipboard-manager (read), window-state, updater (no `zip` feature, see Cargo.toml), process, dialog, single-instance (registered first)
 - Frontend: Svelte 5 (runes), TypeScript, Vite 6, xterm.js 5 (fit, web-links, search, webgl addons); Markdown preview: marked, dompurify, highlight.js (all loaded on first use)
 - IPC: Tauri commands (frontend → Rust), a Tauri Channel for PTY output (raw bytes), and Tauri events (Rust → frontend)
 
@@ -354,4 +354,4 @@ To test a UI change in the real window, start the dev app with the WebView2 debu
 WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222 pnpm dev   # then http://127.0.0.1:9222/json
 ```
 
-The installed app shares `%APPDATA%\ember` (config, profiles, `session.json`): close it and back that folder up first, and restore it afterwards. `cargo tauri dev` can also rewrite the line endings of `packages/desktop/Cargo.toml`; `git checkout` it. Keep screenshots free of your user and machine name (use a custom `PS1` and a folder under `~`).
+The installed app shares `%APPDATA%\ember` (config, profiles, `session.json`): close it and back that folder up first, and restore it afterwards. Both have the identifier `dev.emberterm.app`, so while an installed EmberTerm with the single-instance plugin runs, `pnpm dev` only brings that window to the front and exits. `cargo tauri dev` can also rewrite the line endings of `packages/desktop/Cargo.toml`; `git checkout` it. Keep screenshots free of your user and machine name (use a custom `PS1` and a folder under `~`).
