@@ -2,9 +2,12 @@ use std::path::{Path, PathBuf};
 
 use base64::Engine;
 
+use super::zsh_hook;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ShellKind {
     Bash,
+    Zsh,
     Wsl,
     Pwsh,
     Other,
@@ -17,7 +20,8 @@ pub fn shell_kind(shell: &str) -> ShellKind {
         .unwrap_or(shell)
         .to_lowercase();
     match name.trim_end_matches(".exe") {
-        "bash" | "sh" | "zsh" => ShellKind::Bash,
+        "bash" => ShellKind::Bash,
+        "zsh" => ShellKind::Zsh,
         "wsl" => ShellKind::Wsl,
         "pwsh" | "powershell" => ShellKind::Pwsh,
         _ => ShellKind::Other,
@@ -38,6 +42,13 @@ pub struct HookInput<'a> {
     pub inherited_prompt_command: bool,
     pub inherited_ps0: bool,
     pub inherited_wslenv: Option<&'a str>,
+    /// Folder holding the zsh hook's `.zshenv` (`zsh_hook::ensure_dir`); `None` starts zsh without it.
+    pub zsh_dir: Option<&'a Path>,
+    /// The user's own `ZDOTDIR`, given back to zsh by the hook.
+    pub inherited_zdotdir: Option<&'a str>,
+    /// Start bash and zsh as login shells when the profile has no args, as macOS terminals do, so
+    /// `~/.zprofile` (Homebrew's PATH) is read even when the app was started from Finder.
+    pub login_by_default: bool,
     pub dir_exists: &'a dyn Fn(&Path) -> bool,
 }
 
@@ -113,6 +124,12 @@ pub fn prepare(input: &HookInput) -> SpawnPlan {
     // Only where our hook is installed: it is what unsets these, so anywhere else they would stay
     // exported to every child process of the shell.
     let hook_env = hook_env(input);
+    if input.login_by_default
+        && plan.args.is_empty()
+        && matches!(input.kind, ShellKind::Bash | ShellKind::Zsh)
+    {
+        plan.args.push("-l".into());
+    }
     match input.kind {
         ShellKind::Bash => {
             if !input.inherited_prompt_command {
@@ -131,6 +148,7 @@ pub fn prepare(input: &HookInput) -> SpawnPlan {
             });
             apply_restore_dir(&mut plan, dir, input.dir_exists);
         }
+        ShellKind::Zsh => zsh_hook::apply(&mut plan, input, hook_env),
         ShellKind::Wsl => {
             plan.env.push((
                 "PROMPT_COMMAND".into(),
@@ -218,7 +236,7 @@ fn history_env(history: &[String]) -> Option<String> {
     (!newest.is_empty()).then(|| newest.join("\n"))
 }
 
-fn apply_restore_dir(
+pub(super) fn apply_restore_dir(
     plan: &mut SpawnPlan,
     dir: Option<String>,
     dir_exists: &dyn Fn(&Path) -> bool,

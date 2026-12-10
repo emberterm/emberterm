@@ -48,8 +48,16 @@ pub fn spawn_session(
         .map(|p| p.resolved_cwd())
         .unwrap_or_else(|| dirs::home_dir().unwrap_or_else(|| PathBuf::from(".")));
     let wslenv = std::env::var("WSLENV").ok();
+    let kind = shell_hooks::shell_kind(&shell);
+    let zsh_dir = (kind == shell_hooks::ShellKind::Zsh)
+        .then(super::zsh_hook::ensure_dir)
+        .flatten();
+    // A ZDOTDIR set in the profile wins over the app's own, as it does for the shell.
+    let zdotdir = profile
+        .and_then(|p| p.env.get("ZDOTDIR").cloned())
+        .or_else(|| std::env::var("ZDOTDIR").ok());
     let plan = shell_hooks::prepare(&shell_hooks::HookInput {
-        kind: shell_hooks::shell_kind(&shell),
+        kind,
         profile_args: &profile_args,
         profile_cwd,
         restore_cwd,
@@ -58,6 +66,9 @@ pub fn spawn_session(
         inherited_prompt_command: std::env::var_os("PROMPT_COMMAND").is_some(),
         inherited_ps0: std::env::var_os("PS0").is_some(),
         inherited_wslenv: wslenv.as_deref(),
+        zsh_dir: zsh_dir.as_deref(),
+        inherited_zdotdir: zdotdir.as_deref(),
+        login_by_default: cfg!(target_os = "macos"),
         dir_exists: &|p: &std::path::Path| p.is_dir(),
     });
 
