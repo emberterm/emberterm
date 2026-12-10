@@ -17,6 +17,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Security
 
+- **Saved command history:** more commands that hold a secret are kept out of `session.json`: a secret inside a longer name (`AWS_SECRET_ACCESS_KEY=`), a password in a URL, `--password value`, `curl -u user:pass`, PowerShell's `-AsPlainText`, and everything "Copy last command + output" would mask. (#87)
 - **Status bar git calls:** `git` no longer runs filter programs set by a repository's own config, a nested bare repository or a submodule. The folder comes from terminal output, which a program can forge.
 - **Network folders:** every spelling of a network or device path is now refused before the file system is asked, for the status bar and for a restored or duplicated tab's folder.
 
