@@ -6,7 +6,8 @@
     /** Fraction of space given to the primary pane, 0.1–0.9. */
     ratio?: number;
     primary: Snippet;
-    secondary: Snippet;
+    /** Without one, the primary pane fills the container: it stays mounted when a secondary comes or goes. */
+    secondary?: Snippet;
     /** Called when the user closes the secondary pane via the close button. */
     onClose: () => void;
   }
@@ -52,36 +53,38 @@
   class:vertical={!isHoriz}
   bind:this={containerEl}
 >
-  <div class="pane pane-primary" style:flex="{ratio} 1 0">
+  <div class="pane pane-primary" style:flex="{secondary ? ratio : 1} 1 0">
     {@render primary()}
   </div>
 
-  <!-- ARIA 1.1: role="separator" with tabindex+aria-valuenow is the interactive splitter pattern. -->
-  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-  <div
-    class="split-divider"
-    role="separator"
-    aria-orientation={isHoriz ? "vertical" : "horizontal"}
-    aria-valuenow={Math.round(ratio * 100)}
-    aria-valuemin={10}
-    aria-valuemax={90}
-    aria-label={isHoriz ? "Resize panes horizontally" : "Resize panes vertically"}
-    tabindex="0"
-    onmousedown={onDividerMousedown}
-    onkeydown={(e) => {
-      const step = 0.05;
-      if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); ratio = clamp(ratio - step); }
-      if (e.key === "ArrowRight" || e.key === "ArrowDown") { e.preventDefault(); ratio = clamp(ratio + step); }
-    }}
-  >
-    <div class="divider-track"></div>
-  </div>
+  {#if secondary}
+    <!-- ARIA 1.1: role="separator" with tabindex+aria-valuenow is the interactive splitter pattern. -->
+    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+    <div
+      class="split-divider"
+      role="separator"
+      aria-orientation={isHoriz ? "vertical" : "horizontal"}
+      aria-valuenow={Math.round(ratio * 100)}
+      aria-valuemin={10}
+      aria-valuemax={90}
+      aria-label={isHoriz ? "Resize panes horizontally" : "Resize panes vertically"}
+      tabindex="0"
+      onmousedown={onDividerMousedown}
+      onkeydown={(e) => {
+        const step = 0.05;
+        if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); ratio = clamp(ratio - step); }
+        if (e.key === "ArrowRight" || e.key === "ArrowDown") { e.preventDefault(); ratio = clamp(ratio + step); }
+      }}
+    >
+      <div class="divider-track"></div>
+    </div>
 
-  <div class="pane pane-secondary" style:flex="{1 - ratio} 1 0">
-    {@render secondary()}
-    <button class="pane-close" onclick={onClose} aria-label="Close secondary pane" title="Close pane">✕</button>
-  </div>
+    <div class="pane pane-secondary" style:flex="{1 - ratio} 1 0">
+      {@render secondary()}
+      <button class="pane-close" onclick={onClose} aria-label="Close secondary pane" title="Close pane">✕</button>
+    </div>
+  {/if}
 </div>
 
 <style>

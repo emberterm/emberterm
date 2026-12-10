@@ -24,27 +24,24 @@
   let previewRatio = $state(0.4);
 </script>
 
+{#snippet secondary()}
+  <Grid sessionId={tab.splitSessionId!} active={isActive} onExit={onSplitExit}
+        onCwd={(c) => onPaneCwd(tab.splitSessionId!, c)} onCommand={(c) => onPaneCommand(tab.splitSessionId!, c)} onTitle={(t) => onPaneTitle(tab.splitSessionId!, t)}
+        onPreview={(raw) => previewFromTerminal(tab.splitSessionId!, raw)} />
+{/snippet}
+
 <div class="tab-pane" class:hidden={!isActive} bind:this={paneEl}>
   <!-- One stable wrapper: the terminals must not remount (and lose their scrollback) when the preview opens or closes. -->
   <div class="terminals">
-    {#if tab.splitSessionId}
-      <SplitContainer direction={tab.splitDirection ?? "horizontal"} bind:ratio={splitRatio} onClose={onCloseSplit}>
-        {#snippet primary()}
-          <Grid sessionId={tab.sessionId} active={isActive} {onExit} {onResize}
-                onCwd={(c) => onPaneCwd(tab.sessionId, c)} onCommand={(c) => onPaneCommand(tab.sessionId, c)} onTitle={(t) => onPaneTitle(tab.sessionId, t)}
-                onPreview={(raw) => previewFromTerminal(tab.sessionId, raw)} />
-        {/snippet}
-        {#snippet secondary()}
-          <Grid sessionId={tab.splitSessionId!} active={isActive} onExit={onSplitExit}
-                onCwd={(c) => onPaneCwd(tab.splitSessionId!, c)} onCommand={(c) => onPaneCommand(tab.splitSessionId!, c)} onTitle={(t) => onPaneTitle(tab.splitSessionId!, t)}
-                onPreview={(raw) => previewFromTerminal(tab.splitSessionId!, raw)} />
-        {/snippet}
-      </SplitContainer>
-    {:else}
-      <Grid sessionId={tab.sessionId} active={isActive} {onExit} {onResize}
-            onCwd={(c) => onPaneCwd(tab.sessionId, c)} onCommand={(c) => onPaneCommand(tab.sessionId, c)} onTitle={(t) => onPaneTitle(tab.sessionId, t)}
-            onPreview={(raw) => previewFromTerminal(tab.sessionId, raw)} />
-    {/if}
+    <!-- Always a SplitContainer, so the primary Grid keeps its place (and its scrollback) when a split opens or closes. -->
+    <SplitContainer direction={tab.splitDirection ?? "horizontal"} bind:ratio={splitRatio} onClose={onCloseSplit}
+                    secondary={tab.splitSessionId ? secondary : undefined}>
+      {#snippet primary()}
+        <Grid sessionId={tab.sessionId} active={isActive} {onExit} {onResize}
+              onCwd={(c) => onPaneCwd(tab.sessionId, c)} onCommand={(c) => onPaneCommand(tab.sessionId, c)} onTitle={(t) => onPaneTitle(tab.sessionId, t)}
+              onPreview={(raw) => previewFromTerminal(tab.sessionId, raw)} />
+      {/snippet}
+    </SplitContainer>
   </div>
   {#if tab.preview}
     <!-- Loaded on first use, so the preview code is not part of the startup bundle. -->

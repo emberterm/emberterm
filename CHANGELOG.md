@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+
+- **Split panes:** splitting a tab or closing its split no longer clears the left pane. Its scrollback is kept, and a full-screen program in it (vim, an AI coding CLI) keeps its screen and its mouse and paste modes. (#83)
+
 ### Security
 
 - **Status bar git calls:** `git` no longer runs filter programs set by a repository's own config, a nested bare repository or a submodule. The folder comes from terminal output, which a program can forge.
