@@ -21,6 +21,29 @@ describe("shouldRecord", () => {
       "echo secret: 1",
     ]) expect(shouldRecord(c)).toBe(false);
   });
+  it("rejects common secret shapes the keyword check alone missed (#87)", () => {
+    for (const c of [
+      "export AWS_SECRET_ACCESS_KEY=abcd1234",
+      "export GITHUB_TOKEN_RW=x",
+      "git clone https://user:hunter22@example.com/repo.git",
+      "curl -u user:hunter22 https://example.com",
+      "curl --user=user:hunter22 https://example.com",
+      "mysql --password hunter22",
+      'ConvertTo-SecureString "hunter22" -AsPlainText -Force',
+      "export KEY=AbCdEfGhIjKlMnOpQrStUvWxYz0123456789",
+    ]) expect(shouldRecord(c), c).toBe(false);
+  });
+  it("still records ordinary commands with hashes, long paths and flags", () => {
+    for (const c of [
+      "git show 3f2a9c1d4e5b6a7c8d9e0f1a2b3c4d5e6f7a8b9c",
+      "git push -u origin main",
+      "docker run -u 1000:1000 -p 8080:80 nginx",
+      "ssh -p 2222 me@example.com",
+      "cd /d/code/projects/emberterm/packages/desktop/src/terminal/a_really_long_folder_name_for_fixtures",
+      "curl https://example.com/api?page=2",
+      "mysql -u root",
+    ]) expect(shouldRecord(c), c).toBe(true);
+  });
 });
 
 describe("appendCommand", () => {
