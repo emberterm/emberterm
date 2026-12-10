@@ -48,7 +48,8 @@ packages/desktop/src/
     output.rs            ← batches PTY output (8 ms or 64 KB) so a flood is not bound by per-send IPC cost
     flow.rs              ← ack-based flow control: the reader waits while too many sent bytes are unacked (session_ack)
     session.rs           ← Session struct (PTY master, writer, pid)
-    shell_hooks.rs       ← per-shell hook injection: OSC 7 folder, OSC 133 busy marks and OSC 133;E command marks (Bash/WSL/pwsh), folder and history restore
+    shell_hooks.rs       ← per-shell hook injection: OSC 7 folder, OSC 133 busy marks and OSC 133;E command marks (Bash/WSL/pwsh/zsh), folder and history restore
+    zsh_hook.rs          ← zsh: a `.zshenv` in a ZDOTDIR under the cache folder; gives back the user's ZDOTDIR, then precmd/preexec hooks
     busy.rs              ← process-tree "is a program running" check (cmd, pwsh)
     which.rs             ← PATH lookup, cached default shell
     events.rs            ← SessionExitPayload

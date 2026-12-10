@@ -41,13 +41,16 @@ Settings, profiles and the session are plain files you can read, and a broken fi
 
 ## Folder and command restore
 
-EmberTerm restores each tab's folder and last commands for Git Bash, WSL and PowerShell by injecting a
-prompt hook. If your `~/.bashrc` *assigns* `PROMPT_COMMAND=...` or `PS0=...`, the hook is replaced.
-Append instead:
+EmberTerm restores each tab's folder and last commands for Git Bash, WSL, PowerShell and zsh by injecting a
+prompt hook. zsh gets it through a `ZDOTDIR` of EmberTerm's own that loads your startup files (from your
+own `ZDOTDIR`, if you set one) before adding its `precmd` and `preexec` hooks. On macOS a profile with no
+arguments starts zsh or bash as a login shell, as Terminal does.
+
+If your `~/.bashrc` *assigns* `PROMPT_COMMAND=...` or `PS0=...`, the bash hook is replaced. Append instead:
 
     PROMPT_COMMAND="${PROMPT_COMMAND:+$PROMPT_COMMAND;}your_command"
 
-The same hook tells EmberTerm when a command is running in Git Bash and WSL (needs bash 4.4+), which is
+The same hook tells EmberTerm when a command is running in Git Bash, WSL (needs bash 4.4+) and zsh, which is
 what makes "close this tab?" accurate there, and it is what lets the Markdown preview open after `cat`.
 Commands that start with a space or look like they hold a secret (`token=`, `password:`) are not saved.
 cmd does not restore its folder or commands.

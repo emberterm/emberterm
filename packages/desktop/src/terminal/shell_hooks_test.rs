@@ -18,6 +18,9 @@ fn input<'a>(
         inherited_prompt_command: false,
         inherited_ps0: false,
         inherited_wslenv: None,
+        zsh_dir: None,
+        inherited_zdotdir: None,
+        login_by_default: false,
         dir_exists: exists,
     }
 }
@@ -39,6 +42,10 @@ fn detects_kinds() {
     assert_eq!(shell_kind("PWSH.EXE"), ShellKind::Pwsh);
     assert_eq!(shell_kind("powershell.exe"), ShellKind::Pwsh);
     assert_eq!(shell_kind("cmd.exe"), ShellKind::Other);
+    assert_eq!(shell_kind("/bin/zsh"), ShellKind::Zsh);
+    assert_eq!(shell_kind("/opt/homebrew/bin/zsh"), ShellKind::Zsh);
+    // dash and other plain sh have no PROMPT_COMMAND: nothing would run the hook or unset its env.
+    assert_eq!(shell_kind("/bin/sh"), ShellKind::Other);
 }
 
 #[test]
@@ -517,4 +524,240 @@ fn a_saved_drive_folder_is_still_restored() {
         let plan = prepare(&input(ShellKind::Pwsh, &[], Some(dir), &yes));
         assert_eq!(plan.cwd, PathBuf::from(dir));
     }
+}
+
+// ── zsh ──────────────────────────────────────────────────────────────────────
+
+const ZDIR: &str = "/Users/me/Library/Caches/ember/zsh";
+
+fn zsh<'a>(args: &'a [String], exists: &'a dyn Fn(&Path) -> bool) -> HookInput<'a> {
+    let mut i = input(ShellKind::Zsh, args, None, exists);
+    i.zsh_dir = Some(Path::new(ZDIR));
+    i
+}
+
+#[test]
+fn zsh_gets_its_hook_through_zdotdir_with_nonce_and_history() {
+    let yes = |_: &Path| true;
+    let h = hist(&["ls", "git status"]);
+    let tok = test_nonce();
+    let plan = prepare(&with_nonce(zsh(&[], &yes), &tok, &h));
+    assert_eq!(env(&plan, "ZDOTDIR"), Some(ZDIR));
+    assert_eq!(env(&plan, "EMBER_NONCE"), Some(tok.as_str()));
+    assert_eq!(env(&plan, "EMBER_HIST"), Some("ls\ngit status"));
+    // zsh ignores these; the bash hook must not be passed along.
+    assert!(env(&plan, "PROMPT_COMMAND").is_none());
+    assert!(env(&plan, "PS0").is_none());
+    // No ZDOTDIR of the user's own to give back.
+    assert!(env(&plan, "EMBER_ZDOTDIR").is_none());
+}
+
+#[test]
+fn zsh_gives_back_a_zdotdir_the_user_set() {
+    let yes = |_: &Path| true;
+    let mut i = zsh(&[], &yes);
+    i.inherited_zdotdir = Some("/Users/me/.config/zsh");
+    let plan = prepare(&i);
+    assert_eq!(env(&plan, "ZDOTDIR"), Some(ZDIR));
+    assert_eq!(env(&plan, "EMBER_ZDOTDIR"), Some("/Users/me/.config/zsh"));
+}
+
+#[test]
+fn zsh_restores_the_saved_folder() {
+    let yes = |_: &Path| true;
+    let saved = if cfg!(windows) {
+        "/d/code/api"
+    } else {
+        "/Users/me/code/api"
+    };
+    let mut i = zsh(&[], &yes);
+    i.restore_cwd = Some(saved);
+    let want = if cfg!(windows) { "D:/code/api" } else { saved };
+    assert_eq!(prepare(&i).cwd, PathBuf::from(want));
+}
+
+#[test]
+fn zsh_without_a_hook_folder_gets_no_hook_env() {
+    let yes = |_: &Path| true;
+    let h = hist(&["ls"]);
+    let tok = test_nonce();
+    let plan = prepare(&with_nonce(
+        input(ShellKind::Zsh, &[], None, &yes),
+        &tok,
+        &h,
+    ));
+    assert!(plan.env.is_empty(), "{:?}", plan.env);
+}
+
+#[test]
+fn zsh_told_to_skip_startup_files_gets_no_hook_env() {
+    let yes = |_: &Path| true;
+    let h = hist(&["ls"]);
+    let tok = test_nonce();
+    for flag in ["-f", "--no-rcs", "-if", "--no_rcs"] {
+        let args = vec![flag.to_string()];
+        let plan = prepare(&with_nonce(zsh(&args, &yes), &tok, &h));
+        // zsh would not read our .zshenv, so nothing would unset these.
+        assert!(plan.env.is_empty(), "{flag}: {:?}", plan.env);
+    }
+    let args = vec!["-l".to_string(), "--login".to_string()];
+    assert!(env(&prepare(&zsh(&args, &yes)), "ZDOTDIR").is_some());
+}
+
+#[test]
+fn sh_gets_no_hook_env() {
+    let yes = |_: &Path| true;
+    let h = hist(&["ls"]);
+    let tok = test_nonce();
+    let plan = prepare(&with_nonce(
+        input(shell_kind("/bin/sh"), &[], None, &yes),
+        &tok,
+        &h,
+    ));
+    assert!(plan.env.is_empty(), "{:?}", plan.env);
+}
+
+#[test]
+fn macos_starts_zsh_and_bash_as_login_shells_when_the_profile_has_no_args() {
+    let yes = |_: &Path| true;
+    for kind in [ShellKind::Zsh, ShellKind::Bash] {
+        let mut i = input(kind, &[], None, &yes);
+        i.login_by_default = true;
+        assert_eq!(prepare(&i).args, vec!["-l".to_string()], "{kind:?}");
+        i.login_by_default = false;
+        assert!(prepare(&i).args.is_empty(), "{kind:?}");
+    }
+    // Args the user chose are left alone.
+    let args = vec!["-i".to_string()];
+    let mut i = input(ShellKind::Zsh, &args, None, &yes);
+    i.login_by_default = true;
+    assert_eq!(prepare(&i).args, args);
+    let mut i = input(ShellKind::Other, &[], None, &yes);
+    i.login_by_default = true;
+    assert!(prepare(&i).args.is_empty());
+}
+
+#[test]
+fn zsh_hook_gives_back_zdotdir_and_loads_the_users_zshenv_first() {
+    let s = super::zsh_hook::ZSH_ENV;
+    let give_back = s.find("ZDOTDIR=$EMBER_ZDOTDIR").expect(s);
+    let unset = s.find("unset ZDOTDIR").expect(s);
+    let user = s.find("${ZDOTDIR:-$HOME}/.zshenv").expect(s);
+    assert!(give_back < user && unset < user, "{s}");
+    // The secrets leave the environment before any of the user's files run.
+    let drop_env = s.find("unset EMBER_NONCE EMBER_HIST").expect(s);
+    assert!(drop_env < user, "{s}");
+}
+
+#[test]
+fn zsh_hook_reports_folder_prompt_command_start_and_command() {
+    let s = super::zsh_hook::ZSH_ENV;
+    assert!(s.contains("add-zsh-hook precmd __ember_precmd"), "{s}");
+    assert!(s.contains("add-zsh-hook preexec __ember_preexec"), "{s}");
+    assert!(
+        s.contains(r"\033]7;file://localhost%s\033\\\033]133;A\033\\"),
+        "{s}"
+    );
+    assert!(s.contains(r"\033]133;C\033\\"), "{s}");
+    assert!(s.contains(r"\033]133;E;%s;%s\033\\"), "{s}");
+    // Same encoding as the bash hook: a folder or command cannot end the sequence early.
+    for enc in ["%25", "%1B", "%07", "%3B", "%0D", "%0A"] {
+        assert!(s.contains(enc), "{enc}: {s}");
+    }
+}
+
+#[test]
+fn zsh_hook_folder_is_written_once_and_kept_private() {
+    let base = tempfile::tempdir().unwrap();
+    let dir = super::zsh_hook::write_dir(base.path()).unwrap();
+    let file = dir.join(".zshenv");
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        super::zsh_hook::ZSH_ENV
+    );
+    // A stale or edited copy is replaced.
+    std::fs::write(&file, "echo stale").unwrap();
+    super::zsh_hook::write_dir(base.path()).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        super::zsh_hook::ZSH_ENV
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&dir).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o700);
+    }
+}
+
+/// Runs the real zsh hook in an interactive zsh; skipped where zsh is not installed (Windows).
+#[test]
+fn zsh_hook_end_to_end() {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    if Command::new("zsh").arg("--version").output().is_err() {
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let hook = super::zsh_hook::write_dir(&tmp.path().join("cache")).unwrap();
+    // The user keeps their startup files in their own ZDOTDIR.
+    let home = tmp.path().join("home");
+    let own = tmp.path().join("own");
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::create_dir_all(&own).unwrap();
+    std::fs::write(own.join(".zshenv"), "print -r -- user-zshenv\n").unwrap();
+    std::fs::write(
+        own.join(".zshrc"),
+        "print -r -- user-zshrc\nHISTFILE=$ZDOTDIR/hist\nHISTSIZE=100\nSAVEHIST=100\n",
+    )
+    .unwrap();
+    let tok = test_nonce();
+    // `+Z`: no line editor, which would read from the terminal instead of stdin.
+    let mut child = Command::new("zsh")
+        .args(["-i", "+Z"])
+        .env("HOME", &home)
+        .env("ZDOTDIR", &hook)
+        .env("EMBER_ZDOTDIR", &own)
+        .env("EMBER_HIST", "-n x\necho $HOME `id`")
+        .env("EMBER_NONCE", &tok)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(b"fc -ln 1\n hidden\necho 'a;b%c'\n\nprint -r -- \"leak=[$(env | grep '^EMBER_')] z=$ZDOTDIR\"\nexit\n")
+        .unwrap();
+    let out = String::from_utf8_lossy(&child.wait_with_output().unwrap().stdout).into_owned();
+
+    // The user's own files ran, from their own ZDOTDIR, which is given back to them.
+    assert!(
+        out.contains("user-zshenv") && out.contains("user-zshrc"),
+        "{out}"
+    );
+    let own = own.to_string_lossy();
+    assert!(out.contains(&format!("z={own}")), "{out}");
+    // Seeded lines are literal history entries, never executed or expanded.
+    assert!(
+        out.contains("-n x") && out.contains("echo $HOME `id`"),
+        "{out}"
+    );
+    assert!(
+        out.contains("]7;file://localhost") && out.contains("]133;A"),
+        "{out}"
+    );
+    assert!(out.contains("]133;C"), "{out}");
+    // The command is encoded and carries the nonce; a leading space survives so the app can drop it.
+    assert!(
+        out.contains(&format!("133;E;{tok};echo 'a%3Bb%25c'")),
+        "{out}"
+    );
+    assert!(out.contains(&format!("133;E;{tok}; hidden")), "{out}");
+    // fc, hidden, echo, print: not the seeds, not an empty Enter. `exit` never reaches a prompt.
+    assert_eq!(out.matches("133;E;").count(), 4, "{out}");
+    // Neither the nonce nor the history is passed on to programs the shell starts.
+    assert!(out.contains("leak=[]"), "{out}");
 }
