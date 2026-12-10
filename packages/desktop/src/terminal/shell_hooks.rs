@@ -223,7 +223,11 @@ fn apply_restore_dir(
     dir: Option<String>,
     dir_exists: &dyn Fn(&Path) -> bool,
 ) {
-    if let Some(dir) = dir.map(PathBuf::from) {
+    // The folder came from terminal output (OSC 7), which any program can forge.
+    if let Some(dir) = dir
+        .filter(|d| !crate::fsutil::is_network_path(d))
+        .map(PathBuf::from)
+    {
         if dir_exists(&dir) {
             plan.cwd = dir;
         } else {

@@ -2,6 +2,15 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+/// A path Windows would open on another machine (`\\host\share`, `\\?\UNC\`, `\??\UNC\`) or as a
+/// device (`\\.\`), in any mix of slashes. Opening a share starts SMB auth, which leaks the user's
+/// NTLM hash, so a path from terminal output or `session.json` is checked with this before any
+/// file system call. Local verbatim paths (`\\?\C:\`) are refused too; nothing here needs them.
+pub fn is_network_path(path: &str) -> bool {
+    let p = path.replace('/', "\\");
+    p.starts_with("\\\\") || p.starts_with("\\??\\")
+}
+
 /// Writes `bytes` so readers (and a crash mid-write) never observe a partial file.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {

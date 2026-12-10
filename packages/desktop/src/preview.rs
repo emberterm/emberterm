@@ -70,9 +70,10 @@ fn has_ext(path: &Path, allowed: &[&str]) -> bool {
 /// Terminal output can forge a path, and reading a network share makes Windows start SMB auth, so
 /// only local paths and WSL's own share are read. Relative paths are the frontend's mistake.
 fn ensure_local(path: &Path) -> Result<(), PreviewError> {
-    let s = path.to_string_lossy().replace('/', "\\").to_lowercase();
+    let raw = path.to_string_lossy();
+    let s = raw.replace('/', "\\").to_lowercase();
     let wsl = s.starts_with("\\\\wsl.localhost\\") || s.starts_with("\\\\wsl$\\");
-    if s.starts_with("\\\\") && !wsl {
+    if crate::fsutil::is_network_path(&raw) && !wsl {
         return Err(PreviewError::Unresolvable {
             reason: "network paths are not previewed".into(),
         });
