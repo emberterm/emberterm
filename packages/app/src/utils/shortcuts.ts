@@ -52,6 +52,7 @@ export const TERMINAL_SHORTCUTS = [
   { label: "Copy", keys: "Ctrl+Shift+C, or Ctrl+C while text is selected" },
   { label: "Paste", keys: "Ctrl+V or Ctrl+Shift+V (also in the right-click menu)" },
   { label: "Find in scrollback", keys: "Ctrl+Shift+F" },
+  { label: "New line in a multi-line prompt (AI coding CLIs)", keys: "Shift+Enter" },
 ];
 
 export function shortcutFor(e: KeyInfo): ShortcutAction | null {
