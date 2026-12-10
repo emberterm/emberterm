@@ -34,7 +34,16 @@ fn git_runs_without_repo_controlled_programs_or_locks() {
         .get_args()
         .map(|a| a.to_string_lossy().into_owned())
         .collect();
-    assert_eq!(args, ["-c", "core.fsmonitor=false", "--no-optional-locks"]);
+    assert_eq!(
+        args,
+        [
+            "-c",
+            "core.fsmonitor=false",
+            "-c",
+            "safe.bareRepository=explicit",
+            "--no-optional-locks"
+        ]
+    );
     let env: Vec<_> = cmd.get_envs().collect();
     assert!(env
         .iter()
@@ -132,4 +141,194 @@ fn status_args_describe_a_real_repository() {
 
     git_in(d, &["checkout", "-q", "--detach"]);
     assert_eq!(status().branch, None, "detached HEAD");
+}
+
+// ── untrusted repositories ──────────────────────────────────────────────────
+
+fn have_git() -> bool {
+    std::process::Command::new("git")
+        .arg("--version")
+        .output()
+        .is_ok_and(|o| o.status.success())
+}
+
+/// The status bar's full path (`git_status`), as the frontend calls it.
+fn app_status(cwd: &std::path::Path) -> crate::ipc::GitStatus {
+    let cwd = cwd.to_str().unwrap().to_string();
+    tokio::runtime::Runtime::new()
+        .unwrap()
+        .block_on(crate::ipc::git_status(cwd))
+        .unwrap()
+}
+
+/// A filter command that leaves `marker` behind when git runs it.
+fn filter_cmd(marker: &std::path::Path) -> String {
+    let m = marker.to_str().unwrap().replace('\\', "/");
+    format!("echo ran >> '{m}'; cat")
+}
+
+/// Changes only the mtime, so git has to hash the file again (through its clean filter).
+fn touch(file: &std::path::Path) {
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+    std::fs::File::options()
+        .write(true)
+        .open(file)
+        .unwrap()
+        .set_modified(old)
+        .unwrap();
+}
+
+/// A repository whose files all go through filter `x`, committed, with `a.txt` touched.
+fn filtered_repo(d: &std::path::Path) {
+    git_in(d, &["init", "-q"]);
+    std::fs::write(d.join("a.txt"), "hello\n").unwrap();
+    std::fs::write(d.join(".gitattributes"), "* filter=x\n").unwrap();
+    git_in(d, &["add", "."]);
+    git_in(d, &["commit", "-q", "-m", "init"]);
+}
+
+#[test]
+fn status_never_runs_a_filter_from_the_repositorys_own_config() {
+    if !have_git() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let repo = dir.path().join("r");
+    std::fs::create_dir(&repo).unwrap();
+    let marker = dir.path().join("MARKER");
+    filtered_repo(&repo);
+    git_in(&repo, &["config", "filter.x.clean", &filter_cmd(&marker)]);
+    touch(&repo.join("a.txt"));
+
+    let s = app_status(&repo);
+    assert!(!marker.exists(), "the repository's clean filter ran");
+    assert!(s.branch.is_some(), "the branch is still shown");
+
+    std::fs::remove_file(repo.join(".git/config")).ok();
+    git_in(&repo, &["init", "-q"]);
+    git_in(&repo, &["config", "filter.x.process", &filter_cmd(&marker)]);
+    touch(&repo.join("a.txt"));
+    app_status(&repo);
+    assert!(!marker.exists(), "the repository's process filter ran");
+}
+
+#[test]
+fn status_never_runs_a_filter_from_an_embedded_bare_repository() {
+    if !have_git() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let outer = dir.path().join("outer");
+    let wt = outer.join("evil/wt");
+    let bare = outer.join("evil/b");
+    std::fs::create_dir_all(&wt).unwrap();
+    let marker = dir.path().join("MARKER");
+    git_in(&outer, &["init", "-q"]);
+    git_in(&outer, &["init", "-q", "--bare", "evil/b"]);
+    let gd = format!("--git-dir={}", bare.to_str().unwrap());
+    git_in(&outer, &[&gd, "config", "core.bare", "false"]);
+    git_in(&outer, &[&gd, "config", "core.worktree", "../wt"]);
+    std::fs::write(wt.join("a.txt"), "hello\n").unwrap();
+    std::fs::write(wt.join(".gitattributes"), "* filter=x\n").unwrap();
+    let wtd = format!("--work-tree={}", wt.to_str().unwrap());
+    git_in(&outer, &[&gd, &wtd, "add", "."]);
+    git_in(&outer, &[&gd, &wtd, "commit", "-q", "-m", "e"]);
+    git_in(
+        &outer,
+        &[&gd, "config", "filter.x.clean", &filter_cmd(&marker)],
+    );
+    touch(&wt.join("a.txt"));
+
+    let s = app_status(&bare);
+    assert!(
+        !marker.exists(),
+        "the embedded bare repository's filter ran"
+    );
+    assert_eq!(s.branch, None);
+}
+
+#[test]
+fn status_never_runs_a_filter_from_a_submodules_config() {
+    if !have_git() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let (sub, top) = (dir.path().join("sub"), dir.path().join("top"));
+    std::fs::create_dir(&sub).unwrap();
+    std::fs::create_dir(&top).unwrap();
+    let marker = dir.path().join("MARKER");
+    filtered_repo(&sub);
+    git_in(&top, &["init", "-q"]);
+    git_in(
+        &top,
+        &["-c", "protocol.file.allow=always", "submodule", "add", "-q"]
+            .into_iter()
+            .chain([sub.to_str().unwrap(), "s"])
+            .collect::<Vec<_>>(),
+    );
+    git_in(&top, &["commit", "-q", "-m", "top"]);
+    git_in(
+        &top.join("s"),
+        &["config", "filter.x.clean", &filter_cmd(&marker)],
+    );
+    // A staged change in the top repository makes the app also run `diff`.
+    std::fs::write(top.join("t.txt"), "x\n").unwrap();
+    git_in(&top, &["add", "t.txt"]);
+    touch(&top.join("s/a.txt"));
+
+    let s = app_status(&top);
+    assert!(!marker.exists(), "the submodule's filter ran");
+    assert!(s.dirty);
+    assert_eq!(s.insertions, 1);
+}
+
+// ── repo_sets_filter ────────────────────────────────────────────────────────
+
+#[test]
+fn a_filter_from_the_repository_or_its_worktree_config_counts() {
+    assert!(repo_sets_filter("local\tfilter.x.clean sh -c evil\n"));
+    assert!(repo_sets_filter(
+        "system\tfilter.lfs.clean git-lfs clean -- %f\nworktree\tfilter.x.process evil\n"
+    ));
+}
+
+#[test]
+fn filters_from_the_users_own_config_do_not_count() {
+    let lfs = "system\tfilter.lfs.clean git-lfs clean -- %f\n\
+               global\tfilter.lfs.process git-lfs filter-process\n\
+               command\tfilter.y.clean cat\n";
+    assert!(!repo_sets_filter(lfs));
+    assert!(!repo_sets_filter(""));
+}
+
+#[test]
+fn submodule_working_files_are_not_read() {
+    assert!(STATUS_ARGS.contains(&"--ignore-submodules=dirty"));
+    assert!(DIFF_ARGS.contains(&"--ignore-submodules=dirty"));
+}
+
+// ── network paths ───────────────────────────────────────────────────────────
+
+#[test]
+fn every_network_or_device_spelling_is_refused() {
+    for bad in [
+        r"/\host.invalid/share",
+        r"\/host.invalid/share",
+        "//host.invalid/share",
+        r"\\host.invalid\share",
+        r"\\?\UNC\host.invalid\share",
+        r"\??\UNC\host.invalid\share",
+        r"\\.\pipe\x",
+    ] {
+        assert_eq!(safe_cwd(bad), None, "accepted {bad:?}");
+    }
+}
+
+/// `\??\` hands the rest to the NT object manager unchanged, so `\??\UNC\host\share` is a share.
+/// The local form shows the check runs before the file system is asked.
+#[cfg(windows)]
+#[test]
+fn an_nt_namespace_path_is_refused_even_when_it_exists() {
+    assert!(std::path::Path::new(r"\??\C:\Windows").is_dir());
+    assert_eq!(safe_cwd(r"\??\C:\Windows"), None);
 }

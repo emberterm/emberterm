@@ -4,6 +4,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Security
+
+- **Status bar git calls:** `git` no longer runs filter programs set by a repository's own config, a nested bare repository or a submodule. The folder comes from terminal output, which a program can forge.
+- **Network folders:** every spelling of a network or device path is now refused before the file system is asked, for the status bar and for a restored or duplicated tab's folder.
+
 ## [1.4.0] - 2026-12-03
 
 ### Highlights

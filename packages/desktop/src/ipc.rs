@@ -226,6 +226,16 @@ pub async fn git_status(cwd: String) -> Result<GitStatus, String> {
             return no_repo;
         };
 
+        // A filter from the repository's own config would run during `status`: show the branch only.
+        match crate::git::repo_filter_check(cwd) {
+            None => return no_repo,
+            Some(true) => {
+                let branch = git_run(cwd, &crate::git::BRANCH_ARGS).filter(|b| !b.is_empty());
+                return GitStatus { branch, ..no_repo };
+            }
+            Some(false) => {}
+        }
+
         // Branch and dirty flag (staged, unstaged or untracked) from one process.
         let Some(status) =
             git_run(cwd, &crate::git::STATUS_ARGS).map(|s| crate::git::parse_status(&s))
@@ -238,7 +248,7 @@ pub async fn git_status(cwd: String) -> Result<GitStatus, String> {
 
         // Line counts vs HEAD (staged + unstaged); a clean tree has none, so skip the process.
         let (insertions, deletions) = if status.dirty {
-            git_run(cwd, &["diff", "HEAD", "--shortstat"])
+            git_run(cwd, &crate::git::DIFF_ARGS)
                 .map(|s| parse_shortstat(&s))
                 .unwrap_or((0, 0))
         } else {

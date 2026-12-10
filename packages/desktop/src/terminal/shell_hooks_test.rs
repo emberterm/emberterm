@@ -487,3 +487,34 @@ fn bash_major(bash: &std::path::Path) -> u32 {
         .parse()
         .unwrap_or(0)
 }
+
+/// Every spelling Windows opens as a network share or a device. `.invalid` never resolves.
+const NETWORK: [&str; 7] = [
+    r"/\host.invalid/share",
+    r"\/host.invalid/share",
+    "//host.invalid/share",
+    r"\\host.invalid\share",
+    r"\\?\UNC\host.invalid\share",
+    r"\??\UNC\host.invalid\share",
+    r"\\.\pipe\x",
+];
+
+#[test]
+fn a_saved_network_folder_is_refused_before_touching_the_file_system() {
+    let never = |p: &Path| -> bool { panic!("dir_exists ran on {}", p.display()) };
+    for dir in NETWORK {
+        for kind in [ShellKind::Pwsh, ShellKind::Bash] {
+            let plan = prepare(&input(kind, &[], Some(dir), &never));
+            assert_eq!(plan.cwd, PathBuf::from("C:/Users/me"), "{kind:?} {dir:?}");
+        }
+    }
+}
+
+#[test]
+fn a_saved_drive_folder_is_still_restored() {
+    let yes = |_: &Path| true;
+    for dir in ["D:/code", r"D:\code", "C:/"] {
+        let plan = prepare(&input(ShellKind::Pwsh, &[], Some(dir), &yes));
+        assert_eq!(plan.cwd, PathBuf::from(dir));
+    }
+}
