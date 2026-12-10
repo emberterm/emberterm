@@ -21,7 +21,7 @@
   import { markPaneBusy, forgetPane } from "../stores/paneBusy.js";
   import { getPaneNonce, forgetPaneNonce } from "../session/nonces.js";
   import { pushToast } from "../stores/app.js";
-  import { isCopyChord, isPasteChord, isFindChord } from "./termKeys.js";
+  import { isCopyChord, isPasteChord, isFindChord, isShiftEnter, SHIFT_ENTER, IS_MAC } from "./termKeys.js";
   import { shortcutFor } from "../utils/shortcuts.js";
   import { playBell } from "../utils/bell.js";
   import { registerPreviewLinks } from "./previewLinks.js";
@@ -133,8 +133,13 @@
         // Paste is left to the browser's own paste event, which xterm turns into (bracketed)
         // input; xterm would otherwise send Ctrl+V to the shell as a literal ^V.
         if (isPasteChord(e)) return false;
-        if (isFindChord(e)) { e.preventDefault(); findOpen = true; return false; }
-        if (!isCopyChord(e, t.hasSelection())) return true;
+        if (isFindChord(e, IS_MAC)) { e.preventDefault(); findOpen = true; return false; }
+        // Through onData like typed input (scrolls to the bottom); the key-press is swallowed too.
+        if (isShiftEnter(e)) {
+          if (e.type === "keydown") { e.preventDefault(); t.input(SHIFT_ENTER); }
+          return false;
+        }
+        if (!isCopyChord(e, t.hasSelection(), IS_MAC)) return true;
         if (t.hasSelection()) {
           navigator.clipboard.writeText(t.getSelection()).catch(console.error);
           t.clearSelection();
