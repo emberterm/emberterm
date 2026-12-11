@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Changed
+
+- **Closing a tab with a running command:** the "is something running" check reads only process names and parents, about 5 times faster.
+
 ## [1.5.0] - 2026-12-11
 
 ### Highlights

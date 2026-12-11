@@ -73,3 +73,15 @@ fn shell_name_matching_ignores_case() {
     let procs = [p(10, Some(1), "Bash.exe"), p(11, Some(10), "bash.EXE")];
     assert!(!has_busy_child(10, &procs));
 }
+
+#[test]
+fn snapshot_still_has_name_and_parent_with_the_narrow_refresh() {
+    let me = std::process::id();
+    let procs = snapshot();
+    let this = procs
+        .iter()
+        .find(|p| p.pid == me)
+        .expect("own process listed");
+    assert!(!this.name.is_empty());
+    assert!(this.parent.is_some());
+}
