@@ -43,15 +43,22 @@ pub async fn session_create(
         }
     };
 
-    let session = pty::spawn_session(
-        session_id.clone(),
-        profile.as_ref(),
-        cwd.as_deref(),
-        &history.unwrap_or_default(),
-        nonce.as_deref(),
-        on_output,
-        app,
-    )
+    // Opening the PTY and starting the shell block; restore asks for many at once, and on the
+    // async runtime they would hold every worker (and every other command) until done.
+    let (sid, spawn_profile) = (session_id.clone(), profile.clone());
+    let session = tokio::task::spawn_blocking(move || {
+        pty::spawn_session(
+            sid,
+            spawn_profile.as_ref(),
+            cwd.as_deref(),
+            &history.unwrap_or_default(),
+            nonce.as_deref(),
+            on_output,
+            app,
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
     .map_err(|e| e.to_string())?;
     lock_or_recover(&state.sessions).insert(session_id.clone(), session);
     tracing::info!(

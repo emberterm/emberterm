@@ -44,11 +44,12 @@ pub fn has_busy_child(root: u32, procs: &[ProcInfo]) -> bool {
     false
 }
 
-/// Snapshot of every running process.
+/// Snapshot of every running process. Pid, parent and name come with every refresh; memory, CPU,
+/// disk, exe and the rest are not read (a full refresh took about 5 times as long).
 pub fn snapshot() -> Vec<ProcInfo> {
-    use sysinfo::{ProcessesToUpdate, System};
+    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
     let mut sys = System::new();
-    sys.refresh_processes(ProcessesToUpdate::All, true);
+    sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
     sys.processes()
         .iter()
         .map(|(pid, p)| ProcInfo {
