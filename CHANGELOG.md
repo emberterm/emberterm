@@ -4,6 +4,17 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Changed
+
+- **Background tabs:** a hidden tab no longer redraws on every frame of its output.
+- **Tab switching:** switching back to one of the last few tabs reuses its GPU renderer instead of starting a new one.
+- **Faster restore:** the shells of a restored session start all at once instead of one after another, so the window is usable sooner with many tabs.
+- **Closing a tab with a running command:** the "is something running" check reads only process names and parents, about 5 times faster.
+
+### Fixed
+
+- **Status bar git:** after `cd`, the branch is looked up once for the new folder instead of also for the folder just left.
+
 ## [1.5.0] - 2026-12-11
 
 ### Highlights
