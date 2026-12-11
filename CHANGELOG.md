@@ -4,6 +4,14 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-11
+
+### Highlights
+
+- **Lighter background tabs:** a hidden tab no longer redraws while its program prints, and switching back to a recent tab reuses its GPU renderer.
+- **Faster restore:** all restored shells start at once, so the window is usable sooner.
+- **No stuck status bar:** a `git` lookup that hangs is stopped after 10 seconds.
+
 ### Changed
 
 - **Background tabs:** a hidden tab no longer redraws on every frame of its output.
