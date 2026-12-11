@@ -1,5 +1,8 @@
+use std::io::Read;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Output, Stdio};
+use std::sync::mpsc;
+use std::time::Duration;
 
 use crate::fsutil::is_network_path;
 
@@ -25,6 +28,7 @@ pub fn command(cwd: &str) -> Command {
         "--no-optional-locks",
     ])
     .current_dir(cwd)
+    .stdin(Stdio::null())
     .env("GIT_OPTIONAL_LOCKS", "0")
     .env("GIT_TERMINAL_PROMPT", "0");
     #[cfg(windows)]
@@ -34,6 +38,40 @@ pub fn command(cwd: &str) -> Command {
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
     cmd
+}
+
+/// Longest a status bar git call may run. A hung git (a stuck disk, a lock held elsewhere) would
+/// otherwise hold a blocking thread, and the status bar's lookup for that folder, forever.
+pub const TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Runs `cmd` like `Command::output` (stderr is not kept), or kills it and returns `None` once it
+/// has run for `timeout`.
+pub fn output_within(cmd: &mut Command, timeout: Duration) -> Option<Output> {
+    let mut child = cmd
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let mut stdout = child.stdout.take()?;
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        let _ = stdout.read_to_end(&mut buf);
+        let _ = tx.send(buf);
+    });
+    match rx.recv_timeout(timeout) {
+        Ok(stdout) => child.wait().ok().map(|status| Output {
+            status,
+            stdout,
+            stderr: Vec::new(),
+        }),
+        Err(_) => {
+            tracing::warn!(?timeout, "git took too long; killed");
+            let _ = child.kill();
+            let _ = child.wait();
+            None
+        }
+    }
 }
 
 /// One process answers both "which branch" and "anything changed": the status bar runs this on
@@ -74,7 +112,7 @@ pub fn repo_sets_filter(out: &str) -> bool {
 /// Runs `FILTER_ARGS` in `cwd`: `Some(true)` when the repository sets a filter, `None` when git
 /// could not tell (the caller then shows nothing). Exit code 1 means no key matched.
 pub fn repo_filter_check(cwd: &str) -> Option<bool> {
-    let out = command(cwd).args(FILTER_ARGS).output().ok()?;
+    let out = output_within(command(cwd).args(FILTER_ARGS), TIMEOUT)?;
     match out.status.code() {
         Some(0) => Some(repo_sets_filter(&String::from_utf8_lossy(&out.stdout))),
         Some(1) => Some(false),

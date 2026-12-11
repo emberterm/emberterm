@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+
+- **Status bar git:** a `git` call that hangs is stopped after 10 seconds instead of holding the lookup for that folder forever.
+
 ## [1.5.0] - 2026-12-11
 
 ### Highlights
