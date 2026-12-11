@@ -69,6 +69,7 @@ packages/app/src/
     autosave.ts          ← debounced save with flush/suspend
     profiles.ts          ← pickProfile: requested id → default → first
     spawnPane.ts         ← starts a PTY session, wires output + background-tab indicators
+    restore.ts           ← restore: starts every saved pane at once, then adds the tabs in saved order (split, title, history)
     confirmClose.ts      ← whether closing a tab needs a confirmation
     closeWindow.ts       ← quit after the last tab closes
     duplicateTab.ts      ← where a duplicated tab goes (right after its source)
@@ -83,7 +84,7 @@ packages/app/src/
     termKeys.ts          ← copy / paste / find key chords
     outputSink.ts        ← per-session byte sink (buffers until Grid attaches)
     ptySizer.ts          ← tells the PTY the grid size: skips a size already sent, throttles a drag; a hidden tab is not resized until it is shown
-    webglRenderer.ts     ← WebGL only while the tab is shown (the webview allows ~16 contexts); DOM renderer otherwise
+    webglRenderer.ts     ← WebGL for the shown pane, kept for the 6 most recently shown (the webview allows ~16 contexts); DOM renderer otherwise
     links.ts             ← http(s) links go through the opener plugin, nothing else
     previewLinks.ts      ← xterm link provider: Ctrl+click on a .md name in the output
     lastOutput.ts        ← pure: rows between prompt marks → last command's lines, split command, cap (300), format
@@ -272,7 +273,7 @@ Folder, busy state, title, bell and clipboard come from xterm.js handlers (`util
 - The Markdown preview is a column next to a stable `.terminals` wrapper in `TabPane.svelte`: the terminals must never remount (they would lose their scrollback) when it opens or closes. Its state (`Tab.preview`) is not saved in `session.json`
 - Markdown from a file is untrusted: it only becomes DOM through `renderMarkdown` (DOMPurify, returns a fragment, no `{@html}`), remote images are replaced by a note, and the CSP is unchanged. Terminal output can forge paths and folders, so `preview.rs` and `preview_path.rs` never read a network path (SMB auth leaks the NTLM hash) except `\\wsl.localhost\`
 - An update never installs or restarts without the user's second click (Install on the card): `createUpdater.check()` stops at `available`, and only `install()` downloads. The in-between notes come from `releases_fetch` after the card shows, and a failure there must never block installing
-- Tab panes hide with `visibility: hidden`, never `display: none`: xterm's ResizeObserver would measure 0-width cells and corrupt full-screen programs. WebGL is attached only to the tab that is shown
+- Tab panes hide with `visibility: hidden`, never `display: none`: xterm's ResizeObserver would measure 0-width cells and corrupt full-screen programs. A hidden pane is also moved off screen (`transform`, so its layout size stays): xterm pauses rendering only when its IntersectionObserver sees the terminal leave the viewport, and that ignores `visibility`. WebGL is attached when a pane is shown and kept for the 6 most recently shown panes (`terminal/webglRenderer.ts`), well under the webview's ~16 contexts
 - Command history rides on the hook's `OSC 133;E` mark (percent-encoded, with the session nonce, so a mark a program printed itself is ignored). `utils/history.ts` drops commands that start with a space, span lines, or look like secrets
 - `session.json` and `config.toml` grow additively with `#[serde(default)]`, so `version` stays 1 and old files still load
 - Programs cannot set the clipboard (OSC 52) unless `behavior.osc52_clipboard` is on; Markdown preview on `cat` is `behavior.preview_on_cat`, also off by default

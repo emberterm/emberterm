@@ -5,7 +5,7 @@ use crate::config::Config;
 use crate::fsutil::StartupWarning;
 use crate::profile::Profile;
 use crate::session_store::SavedSession;
-use crate::state::{lock_or_recover, AppState};
+use crate::state::{lock_or_recover, take_session, AppState};
 use crate::terminal::pty;
 use crate::terminal::session::SessionId;
 
@@ -43,15 +43,22 @@ pub async fn session_create(
         }
     };
 
-    let session = pty::spawn_session(
-        session_id.clone(),
-        profile.as_ref(),
-        cwd.as_deref(),
-        &history.unwrap_or_default(),
-        nonce.as_deref(),
-        on_output,
-        app,
-    )
+    // Opening the PTY and starting the shell block; restore asks for many at once, and on the
+    // async runtime they would hold every worker (and every other command) until done.
+    let (sid, spawn_profile) = (session_id.clone(), profile.clone());
+    let session = tokio::task::spawn_blocking(move || {
+        pty::spawn_session(
+            sid,
+            spawn_profile.as_ref(),
+            cwd.as_deref(),
+            &history.unwrap_or_default(),
+            nonce.as_deref(),
+            on_output,
+            app,
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
     .map_err(|e| e.to_string())?;
     lock_or_recover(&state.sessions).insert(session_id.clone(), session);
     tracing::info!(
@@ -116,7 +123,10 @@ pub async fn session_ack(
 
 #[tauri::command]
 pub async fn session_close(id: SessionId, state: State<'_, AppState>) -> Result<(), String> {
-    lock_or_recover(&state.sessions).remove(&id);
+    // Dropping closes the pseudo console, which can block on older Windows: off the async runtime.
+    if let Some(session) = take_session(&state.sessions, &id) {
+        tokio::task::spawn_blocking(move || drop(session));
+    }
     tracing::info!(session_id = %id, "session closed");
     Ok(())
 }

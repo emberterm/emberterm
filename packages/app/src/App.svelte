@@ -28,13 +28,13 @@
   import { previewLabel } from "./preview/format.js";
   import { togglePreview, handlePaneCommand } from "./session/previewActions.js";
   import { copyFocusedPaneLastOutput } from "./session/copyLast.js";
-  import { toSnapshot, clampActiveTab, type SavedSession, type SavedTab } from "./stores/sessionSnapshot.js";
+  import { toSnapshot, clampActiveTab, type SavedSession, type SavedTab, type SavedPane } from "./stores/sessionSnapshot.js";
+  import { startSavedTab, startSavedTabs, addStartedTab } from "./session/restore.js";
   import { onProfilesUpdated, onConfigUpdated, onAppWarning } from "./ipc/events.js";
   import {
     tabs, activeTab, activeCwd, activePaneIds, activeShell,
     addTab, removeTab, activateTab, moveTab, setPaneCwd, setTabTitle,
-    restoreTabHistory,
-    setTabSplit, clearTabSplit, pushToast, restoreCustomTitle,
+    setTabSplit, clearTabSplit, pushToast,
   } from "./stores/app.js";
 
   let loading = $state(true);
@@ -162,16 +162,25 @@
     return pickProfile(profileCache, profileId, defaultProfileId);
   }
 
+  async function loadProfiles() {
+    if (!profileCache.length) { try { profileCache = await profileList(); } catch { /* ignore */ } }
+  }
+
+  function addProfileTab(sessionId: string, profile?: Profile): string {
+    const label = profile?.name ?? shellBasename(profile?.shell ?? "Shell");
+    const shell  = profile ? shellBasename(profile.shell) : "";
+    return addTab(sessionId, label || "Shell", shell, profile?.id);
+  }
+
+  // Spawn the resolved profile, not the requested id: a dangling default_profile
+  // must not make Rust pick a different shell than the tab is labelled with.
+  const spawnSavedPane = (p: SavedPane) => spawnPane(resolveProfile(p.profile_id)?.id, p.cwd, p.history);
+
   async function openNewTab(profileId?: string, cwd?: string, history?: string[]): Promise<string | null> {
     try {
-      if (!profileCache.length) { try { profileCache = await profileList(); } catch { /* ignore */ } }
+      await loadProfiles();
       const profile = resolveProfile(profileId);
-      const label = profile?.name ?? shellBasename(profile?.shell ?? "Shell");
-      const shell  = profile ? shellBasename(profile.shell) : "";
-      // Spawn the resolved profile, not the requested id: a dangling default_profile
-      // must not make Rust pick a different shell than the tab is labelled with.
-      const sessionId = await spawnPane(profile?.id, cwd, history);
-      return addTab(sessionId, label || "Shell", shell, profile?.id);
+      return addProfileTab(await spawnPane(profile?.id, cwd, history), profile);
     } catch (e) {
       // A toast, not the full-screen error splash: other (restored) tabs must stay usable.
       pushToast(`Failed to open tab: ${e}`);
@@ -179,26 +188,21 @@
     }
   }
 
-  async function splitTab(tabId: string, direction: "horizontal" | "vertical", profileId?: string, cwd?: string, history?: string[]) {
+  async function splitTab(tabId: string, direction: "horizontal" | "vertical", profileId?: string) {
     try {
       const profile = resolveProfile(profileId);
-      const sessionId = await spawnPane(profile?.id, cwd, history);
+      const sessionId = await spawnPane(profile?.id);
       setTabSplit(tabId, sessionId, direction, profile?.id);
     } catch (e) { pushToast(`Failed to split pane: ${e}`); }
   }
 
-  /** Fresh shells for one saved tab: its panes' profile and folder, split and custom title. */
+  /** Adds the tab for a saved tab's started main pane, labelled by the profile it was spawned with. */
+  const addSavedTab = (sessionId: string, profileId?: string) => addProfileTab(sessionId, resolveProfile(profileId));
+  const resolvedId = (profileId?: string) => resolveProfile(profileId)?.id;
+
   async function openSavedTab(t: SavedTab): Promise<string | null> {
-    const id = await openNewTab(t.pane.profile_id, t.pane.cwd, t.pane.history);
-    if (!id) return null;
-    if (t.custom_title && t.title) restoreCustomTitle(id, t.title);
-    if (t.split) {
-      const dir = t.split.direction === "vertical" ? "vertical" : "horizontal";
-      await splitTab(id, dir, t.split.pane.profile_id, t.split.pane.cwd, t.split.pane.history);
-    }
-    // The store must hold the list too, or the next autosave would drop it.
-    restoreTabHistory(id, t.pane.history, t.split?.pane.history);
-    return id;
+    await loadProfiles();
+    return addStartedTab(await startSavedTab(t, spawnSavedPane), addSavedTab, resolvedId);
   }
 
   async function duplicateTab(tabId: string) {
@@ -211,11 +215,9 @@
   }
 
   async function restoreSession(saved: SavedSession): Promise<boolean> {
-    const ids: string[] = [];
-    for (const t of saved.tabs) {
-      const id = await openSavedTab(t);
-      if (id) ids.push(id);
-    }
+    await loadProfiles();
+    const ids = (await startSavedTabs(saved.tabs, spawnSavedPane))
+      .map((s) => addStartedTab(s, addSavedTab, resolvedId)).filter((id) => id !== null);
     if (!ids.length) return false;
     activateTab(ids[Math.min(clampActiveTab(saved), ids.length - 1)]);
     return true;

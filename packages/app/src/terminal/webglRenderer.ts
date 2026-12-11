@@ -4,20 +4,59 @@ import type { Terminal } from "@xterm/xterm";
 /**
  * Renders `term` with WebGL until the returned function is called. Disposing the addon hands the
  * terminal back to xterm's DOM renderer, which is also what happens when WebGL cannot start or the
- * GPU drops the context.
+ * GPU drops the context; `onLost` is told about those two.
  */
-export function attachWebgl(term: Terminal): () => void {
+export function attachWebgl(term: Terminal, onLost?: () => void): () => void {
   let addon: WebglAddon | undefined = new WebglAddon();
   const release = () => {
     addon?.dispose();
     addon = undefined;
   };
-  addon.onContextLoss(release);
+  const lost = () => {
+    release();
+    onLost?.();
+  };
+  addon.onContextLoss(lost);
   try {
     term.loadAddon(addon);
   } catch (e) {
     console.warn("WebGL renderer unavailable, using the DOM renderer", e);
-    release();
+    lost();
   }
   return release;
+}
+
+/**
+ * Panes that keep their WebGL context while hidden. Creating one costs about 30 ms on every tab
+ * switch, but Chromium keeps only ~16 live contexts across all tabs and splits and silently drops
+ * the oldest, so only the most recently shown panes keep theirs.
+ */
+export const KEPT_CONTEXTS = 6;
+
+/** In order of last shown, oldest first. */
+const kept = new Map<Terminal, () => void>();
+
+/** Renders `term` with WebGL, reusing its context when it still has one. */
+export function showWithWebgl(term: Terminal): void {
+  const release = kept.get(term);
+  if (release) {
+    kept.delete(term);
+    kept.set(term, release);
+    return;
+  }
+  let failed = false;
+  const fresh = attachWebgl(term, () => { failed = true; kept.delete(term); });
+  if (!failed) kept.set(term, fresh);
+  for (const [oldest, rel] of kept) {
+    if (kept.size <= KEPT_CONTEXTS) break;
+    kept.delete(oldest);
+    rel();
+  }
+}
+
+/** Gives back `term`'s context; call before disposing the terminal. */
+export function dropWebgl(term: Terminal): void {
+  const release = kept.get(term);
+  kept.delete(term);
+  release?.();
 }

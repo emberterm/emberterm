@@ -13,7 +13,7 @@
   import { fontConfig } from "../theme/fontStore.js";
   import { getOutputSink } from "./outputSink.js";
   import { openExternalLink } from "./links.js";
-  import { attachWebgl } from "./webglRenderer.js";
+  import { showWithWebgl, dropWebgl } from "./webglRenderer.js";
   import { createPtySizer, type PtySizer } from "./ptySizer.js";
   import { terminalConfig } from "../stores/terminalConfigStore.js";
   import { terminalPadding } from "../theme/paddingStore.js";
@@ -203,6 +203,7 @@
       getOutputSink(sid)?.detach();
       unlistenExit?.();
       resizeObserver?.disconnect();
+      if (term) dropWebgl(term);
       term?.dispose();
       term = undefined;
     };
@@ -248,16 +249,15 @@
     // scrollback can only be set at construction time in xterm.js — new sessions pick it up.
   });
 
-  // WebGL only while the tab is shown: Chromium keeps ~16 live WebGL contexts across all tabs and
-  // splits and silently drops the oldest. Hidden tabs fall back to the DOM renderer.
+  // WebGL for the shown tab and the few shown last (see webglRenderer.ts); a hidden tab does not
+  // render either way, since TabPane moves it off screen.
   $effect(() => {
     if (!paneActive || !term || !fa) return;
-    const detach = attachWebgl(term);
+    showWithWebgl(term);
     // WebGL rounds cells to whole device pixels, so the grid size can change: re-fit, tell the PTY.
     fa.fit();
     ptySizer?.flush(term.cols, term.rows);
     untrack(() => onResize)?.(term.cols, term.rows);
-    return detach;
   });
 
   // Focus the terminal when this tab becomes active.
