@@ -29,13 +29,12 @@
   import { togglePreview, handlePaneCommand } from "./session/previewActions.js";
   import { copyFocusedPaneLastOutput } from "./session/copyLast.js";
   import { toSnapshot, clampActiveTab, type SavedSession, type SavedTab, type SavedPane } from "./stores/sessionSnapshot.js";
-  import { startSavedTab, startSavedTabs, type StartedTab } from "./session/restore.js";
+  import { startSavedTab, startSavedTabs, addStartedTab } from "./session/restore.js";
   import { onProfilesUpdated, onConfigUpdated, onAppWarning } from "./ipc/events.js";
   import {
     tabs, activeTab, activeCwd, activePaneIds, activeShell,
     addTab, removeTab, activateTab, moveTab, setPaneCwd, setTabTitle,
-    restoreTabHistory,
-    setTabSplit, clearTabSplit, pushToast, restoreCustomTitle,
+    setTabSplit, clearTabSplit, pushToast,
   } from "./stores/app.js";
 
   let loading = $state(true);
@@ -189,34 +188,21 @@
     }
   }
 
-  async function splitTab(tabId: string, direction: "horizontal" | "vertical", profileId?: string, cwd?: string, history?: string[]) {
+  async function splitTab(tabId: string, direction: "horizontal" | "vertical", profileId?: string) {
     try {
       const profile = resolveProfile(profileId);
-      const sessionId = await spawnPane(profile?.id, cwd, history);
+      const sessionId = await spawnPane(profile?.id);
       setTabSplit(tabId, sessionId, direction, profile?.id);
     } catch (e) { pushToast(`Failed to split pane: ${e}`); }
   }
 
-  /** Adds a saved tab whose shells were started: its panes' profile, split and custom title. */
-  function addStartedTab({ tab: t, main, split }: StartedTab): string | null {
-    if (!main.ok) {
-      pushToast(`Failed to open tab: ${main.error}`);
-      if (split?.ok) { sessionClose(split.id).catch(() => {}); removeOutputSink(split.id); }
-      return null;
-    }
-    const id = addProfileTab(main.id, resolveProfile(t.pane.profile_id));
-    if (t.custom_title && t.title) restoreCustomTitle(id, t.title);
-    if (t.split && split?.ok) {
-      setTabSplit(id, split.id, t.split.direction === "vertical" ? "vertical" : "horizontal", resolveProfile(t.split.pane.profile_id)?.id);
-    } else if (split && !split.ok) pushToast(`Failed to split pane: ${split.error}`);
-    // The store must hold the list too, or the next autosave would drop it.
-    restoreTabHistory(id, t.pane.history, t.split?.pane.history);
-    return id;
-  }
+  /** Adds the tab for a saved tab's started main pane, labelled by the profile it was spawned with. */
+  const addSavedTab = (sessionId: string, profileId?: string) => addProfileTab(sessionId, resolveProfile(profileId));
+  const resolvedId = (profileId?: string) => resolveProfile(profileId)?.id;
 
   async function openSavedTab(t: SavedTab): Promise<string | null> {
     await loadProfiles();
-    return addStartedTab(await startSavedTab(t, spawnSavedPane));
+    return addStartedTab(await startSavedTab(t, spawnSavedPane), addSavedTab, resolvedId);
   }
 
   async function duplicateTab(tabId: string) {
@@ -230,7 +216,8 @@
 
   async function restoreSession(saved: SavedSession): Promise<boolean> {
     await loadProfiles();
-    const ids = (await startSavedTabs(saved.tabs, spawnSavedPane)).map(addStartedTab).filter((id) => id !== null);
+    const ids = (await startSavedTabs(saved.tabs, spawnSavedPane))
+      .map((s) => addStartedTab(s, addSavedTab, resolvedId)).filter((id) => id !== null);
     if (!ids.length) return false;
     activateTab(ids[Math.min(clampActiveTab(saved), ids.length - 1)]);
     return true;

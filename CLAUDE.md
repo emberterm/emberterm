@@ -69,6 +69,7 @@ packages/app/src/
     autosave.ts          ← debounced save with flush/suspend
     profiles.ts          ← pickProfile: requested id → default → first
     spawnPane.ts         ← starts a PTY session, wires output + background-tab indicators
+    restore.ts           ← restore: starts every saved pane at once, then adds the tabs in saved order (split, title, history)
     confirmClose.ts      ← whether closing a tab needs a confirmation
     closeWindow.ts       ← quit after the last tab closes
     duplicateTab.ts      ← where a duplicated tab goes (right after its source)

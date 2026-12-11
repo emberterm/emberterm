@@ -1,5 +1,17 @@
-import { describe, it, expect } from "vitest";
-import { startSavedTabs } from "./restore.js";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+const calls: string[] = [];
+vi.mock("../ipc/client.js", () => ({ sessionClose: async (id: string) => { calls.push(`close ${id}`); } }));
+vi.mock("../terminal/outputSink.js", () => ({ removeOutputSink: (id: string) => calls.push(`sink ${id}`) }));
+vi.mock("./nonces.js", () => ({ forgetPaneNonce: (id: string) => calls.push(`nonce ${id}`) }));
+vi.mock("../stores/app.js", () => ({
+  pushToast: (m: string) => calls.push(`toast ${m}`),
+  restoreCustomTitle: (tab: string, title: string) => calls.push(`title ${tab} ${title}`),
+  restoreTabHistory: (tab: string, h?: string[], sh?: string[]) => calls.push(`history ${tab} ${h ?? "-"} ${sh ?? "-"}`),
+  setTabSplit: (tab: string, sid: string, dir: string, profile?: string) => calls.push(`split ${tab} ${sid} ${dir} ${profile}`),
+}));
+
+import { startSavedTabs, addStartedTab } from "./restore.js";
 import type { SavedPane, SavedTab } from "../stores/sessionSnapshot.js";
 
 const tab = (cwd: string, splitCwd?: string): SavedTab => ({
@@ -44,5 +56,33 @@ describe("startSavedTabs", () => {
     expect(a.main).toEqual({ ok: false, error: boom });
     expect(a.split).toEqual({ ok: true, id: "id/a2" });
     expect(b.main).toEqual({ ok: true, id: "id/b" });
+  });
+});
+
+describe("addStartedTab", () => {
+  beforeEach(() => { calls.length = 0; });
+  const open = (sid: string, profile?: string) => { calls.push(`open ${sid} ${profile}`); return "tab-1"; };
+  const resolve = (saved?: string) => `resolved-${saved}`;
+  const saved: SavedTab = {
+    custom_title: true, title: "Logs", pane: { profile_id: "bash", history: ["ls"] },
+    split: { direction: "vertical", pane: { profile_id: "pwsh", history: ["dir"] } },
+  };
+
+  it("adds the tab with its split, custom title and history", () => {
+    const id = addStartedTab({ tab: saved, main: { ok: true, id: "s1" }, split: { ok: true, id: "s2" } }, open, resolve);
+    expect(id).toBe("tab-1");
+    expect(calls).toEqual(["open s1 bash", "title tab-1 Logs", "split tab-1 s2 vertical resolved-pwsh", "history tab-1 ls dir"]);
+  });
+
+  it("closes a started split whose main pane failed, and forgets everything about it", () => {
+    const id = addStartedTab({ tab: saved, main: { ok: false, error: "no shell" }, split: { ok: true, id: "s2" } }, open, resolve);
+    expect(id).toBeNull();
+    expect(calls).toEqual(["toast Failed to open tab: no shell", "close s2", "sink s2", "nonce s2"]);
+  });
+
+  it("keeps the tab and reports a split that failed", () => {
+    addStartedTab({ tab: saved, main: { ok: true, id: "s1" }, split: { ok: false, error: "boom" } }, open, resolve);
+    expect(calls).toContain("toast Failed to split pane: boom");
+    expect(calls.some((c) => c.startsWith("split"))).toBe(false);
   });
 });
