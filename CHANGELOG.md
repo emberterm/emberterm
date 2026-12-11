@@ -6,6 +6,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Changed
 
+- **Tab switching:** switching back to one of the last few tabs reuses its GPU renderer instead of starting a new one.
+
+### Changed
+
 - **Background tabs:** a hidden tab no longer redraws on every frame of its output.
 
 ## [1.5.0] - 2026-12-11
