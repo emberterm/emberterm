@@ -332,3 +332,32 @@ fn an_nt_namespace_path_is_refused_even_when_it_exists() {
     assert!(std::path::Path::new(r"\??\C:\Windows").is_dir());
     assert_eq!(safe_cwd(r"\??\C:\Windows"), None);
 }
+
+#[test]
+fn a_git_that_does_not_finish_is_killed_at_the_timeout() {
+    if !have_git() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    // Reads stdin until EOF, which never comes while the pipe stays open.
+    let mut cmd = command(dir.path().to_str().unwrap());
+    cmd.args(["hash-object", "--stdin"]).stdin(Stdio::piped());
+    let started = std::time::Instant::now();
+    assert!(output_within(&mut cmd, Duration::from_millis(300)).is_none());
+    assert!(started.elapsed() < Duration::from_secs(5));
+}
+
+#[test]
+fn a_git_that_finishes_gives_its_output() {
+    if !have_git() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let out = output_within(
+        command(dir.path().to_str().unwrap()).arg("--version"),
+        TIMEOUT,
+    )
+    .unwrap();
+    assert!(out.status.success());
+    assert!(String::from_utf8_lossy(&out.stdout).starts_with("git version"));
+}

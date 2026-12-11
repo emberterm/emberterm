@@ -297,7 +297,7 @@ fn normalise_cwd(cwd: &str) -> String {
 }
 
 fn git_run(cwd: &str, args: &[&str]) -> Option<String> {
-    let out = crate::git::command(cwd).args(args).output().ok()?;
+    let out = crate::git::output_within(crate::git::command(cwd).args(args), crate::git::TIMEOUT)?;
     if out.status.success() {
         Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
     } else {
