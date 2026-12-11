@@ -50,3 +50,13 @@ impl AppState {
 pub fn lock_or_recover<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
+
+/// Removes the session with the map's lock released before it is dropped, so other tabs' writes
+/// and acks do not wait for its pseudo console to close.
+pub fn take_session<V>(sessions: &Mutex<HashMap<SessionId, V>>, id: &str) -> Option<V> {
+    lock_or_recover(sessions).remove(id)
+}
+
+#[cfg(test)]
+#[path = "state_test.rs"]
+mod tests;
