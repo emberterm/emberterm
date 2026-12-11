@@ -5,7 +5,7 @@ use crate::config::Config;
 use crate::fsutil::StartupWarning;
 use crate::profile::Profile;
 use crate::session_store::SavedSession;
-use crate::state::{lock_or_recover, AppState};
+use crate::state::{lock_or_recover, take_session, AppState};
 use crate::terminal::pty;
 use crate::terminal::session::SessionId;
 
@@ -123,7 +123,10 @@ pub async fn session_ack(
 
 #[tauri::command]
 pub async fn session_close(id: SessionId, state: State<'_, AppState>) -> Result<(), String> {
-    lock_or_recover(&state.sessions).remove(&id);
+    // Dropping closes the pseudo console, which can block on older Windows: off the async runtime.
+    if let Some(session) = take_session(&state.sessions, &id) {
+        tokio::task::spawn_blocking(move || drop(session));
+    }
     tracing::info!(session_id = %id, "session closed");
     Ok(())
 }
