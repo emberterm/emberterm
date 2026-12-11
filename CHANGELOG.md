@@ -4,6 +4,15 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-11
+
+### Highlights
+
+- **Security fixes:** the status bar's `git` lookup no longer runs filter programs from a repository's own config, and network or device paths are refused before the file system is asked. Updating is recommended.
+- **zsh on macOS:** zsh now gets its own hook, so folders and last commands are restored, the status bar shows the folder and branch, and shells start as login shells.
+- **Splits keep their content:** splitting a tab or closing its split no longer clears the left pane or resets a full-screen program in it.
+- **Shift+Enter:** adds a new line in the multi-line prompts of AI coding CLIs instead of sending the message.
+
 ### Added
 
 - **Shift+Enter:** sends ESC + Enter instead of a plain Enter, so multi-line prompts in AI coding CLIs (Claude Code and others) get a new line instead of being sent. (#86)
