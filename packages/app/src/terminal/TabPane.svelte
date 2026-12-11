@@ -71,6 +71,9 @@
   /* visibility:hidden keeps the element in layout (correct dimensions, no WebGL
      context loss) while hiding it from the user. display:none was causing
      xterm.js's internal ResizeObserver to measure 0-width cells and corrupt
-     the TUI layout of running applications (e.g. Claude Code). */
-  .tab-pane.hidden { visibility: hidden; pointer-events: none; }
+     the TUI layout of running applications (e.g. Claude Code).
+     xterm pauses rendering only when its IntersectionObserver says the terminal is off screen, and
+     that ignores visibility: moving the pane out of the viewport (a transform, so its layout size
+     stays) stops a background tab from redrawing on every frame of output. */
+  .tab-pane.hidden { visibility: hidden; pointer-events: none; transform: translateX(-200vw); }
 </style>
