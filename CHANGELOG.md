@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+
+- **Status bar git:** after `cd`, the branch is looked up once for the new folder instead of also for the folder just left.
+
 ## [1.5.0] - 2026-12-11
 
 ### Highlights

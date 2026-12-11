@@ -67,8 +67,12 @@ export function refreshGit(cwd: string): Promise<void> {
  */
 export function followGit(cwd: string, paneIds: string): () => void {
   const panes = new Set(paneIds.split("|"));
+  let stopped = false;
   void refreshGit(cwd);
-  return onPaneIdle((sessionId) => {
-    if (panes.has(sessionId)) void refreshGit(cwd);
+  const unlisten = onPaneIdle((sessionId) => {
+    // After `cd` the prompt's OSC 7 and its idle mark arrive together: wait for the effect that
+    // follows the new folder to replace this one, rather than look up the folder just left.
+    if (panes.has(sessionId)) queueMicrotask(() => { if (!stopped) void refreshGit(cwd); });
   });
+  return () => { stopped = true; unlisten(); };
 }
