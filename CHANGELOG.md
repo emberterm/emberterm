@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Changed
+
+- **Background tabs:** a hidden tab no longer redraws on every frame of its output.
+
 ## [1.5.0] - 2026-12-11
 
 ### Highlights
