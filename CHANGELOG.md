@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Changed
+
+- **Faster restore:** the shells of a restored session start all at once instead of one after another, so the window is usable sooner with many tabs.
+
 ## [1.5.0] - 2026-12-11
 
 ### Highlights
