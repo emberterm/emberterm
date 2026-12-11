@@ -1,3 +1,6 @@
+use std::collections::HashMap;
+use std::sync::Mutex;
+
 use tauri::ipc::Channel;
 use tauri::{AppHandle, State};
 
@@ -116,9 +119,19 @@ pub async fn session_ack(
 
 #[tauri::command]
 pub async fn session_close(id: SessionId, state: State<'_, AppState>) -> Result<(), String> {
-    lock_or_recover(&state.sessions).remove(&id);
+    let session = take_session(&state.sessions, &id);
+    // Dropping closes the pseudo console, which can block on older Windows: off the async runtime.
+    if let Some(session) = session {
+        tokio::task::spawn_blocking(move || drop(session));
+    }
     tracing::info!(session_id = %id, "session closed");
     Ok(())
+}
+
+/// Removes the session with the map's lock released before it is dropped, so other tabs' writes
+/// and acks do not wait for its pseudo console to close.
+fn take_session<V>(sessions: &Mutex<HashMap<SessionId, V>>, id: &str) -> Option<V> {
+    lock_or_recover(sessions).remove(id)
 }
 
 /// Warnings collected while loading config and profiles at startup. Drained on read.
@@ -516,3 +529,7 @@ fn json_merge(base: &mut serde_json::Value, patch: serde_json::Value) {
         (base, patch) => *base = patch,
     }
 }
+
+#[cfg(test)]
+#[path = "ipc_test.rs"]
+mod tests;
