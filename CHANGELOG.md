@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+
+- Git Bash, WSL and zsh now report a folder whose name contains `#`, `?` or a line break as a valid `file:` URL, so other terminals and tools that read OSC 7 no longer cut it short (#103).
+
 ## [1.5.1] - 2026-12-11
 
 ### Highlights

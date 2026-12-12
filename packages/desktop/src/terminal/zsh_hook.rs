@@ -8,8 +8,9 @@ use super::shell_hooks::{apply_restore_dir, HookInput, SpawnPlan};
 /// any of the user's files run; the hook keeps them in unexported variables.
 ///
 /// `precmd` prints OSC 7 and 133;A like the bash hook, seeds history once from `EMBER_HIST`, and
-/// reports the command `preexec` saw as OSC 133;E with the nonce. Both encode `%`, ESC and BEL (and
-/// for the command `;`, CR and LF) so the text cannot end the sequence early. `preexec` prints
+/// reports the command `preexec` saw as OSC 133;E with the nonce. Both encode `%`, ESC, BEL, CR and LF
+/// so the text cannot end the sequence early, the folder also `#` and `?` (it is a URL path), the
+/// command also `;`. `preexec` prints
 /// 133;C, "a program started". zsh keeps `$?` across hook functions. Seeds added with `print -s`
 /// are ordinary history entries, so zsh may write them to the history file again.
 pub(crate) const ZSH_ENV: &str = r#"# Written by EmberTerm on every zsh start; edits are lost.
@@ -29,7 +30,8 @@ if [[ -o interactive ]]; then
   __ember_precmd() {
     emulate -L zsh
     local p=${PWD//\%/%25} h l
-    p=${p//$'\e'/%1B}; p=${p//$'\a'/%07}
+    p=${p//\#/%23}; p=${p//\?/%3F}; p=${p//$'\e'/%1B}; p=${p//$'\a'/%07}
+    p=${p//$'\r'/%0D}; p=${p//$'\n'/%0A}
     builtin printf '\033]7;file://localhost%s\033\\\033]133;A\033\\' "$p"
     if [[ -n $__ember_hist ]]; then
       for l in "${(@f)__ember_hist}"; do [[ -n $l ]] && builtin print -rs -- "$l"; done

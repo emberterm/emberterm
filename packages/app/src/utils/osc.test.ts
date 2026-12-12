@@ -56,6 +56,9 @@ describe("parseOsc7", () => {
   it("percent-decodes encoded paths", () => {
     expect(parseOsc7("file://host/home/a%20b")).toBe("/home/a b");
   });
+  it("decodes # and ? from the path, not as a fragment or query", () => {
+    expect(parseOsc7("file://localhost/tmp/a%23b%3Fc")).toBe("/tmp/a#b?c");
+  });
   it("keeps a literal % that is not valid encoding", () => {
     expect(parseOsc7("file://localhost/d/100%")).toBe("/d/100%");
   });
