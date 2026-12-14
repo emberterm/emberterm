@@ -58,9 +58,9 @@ pub struct SpawnPlan {
     pub cwd: PathBuf,
 }
 
-/// Emits OSC 7 for `$PWD`; avoids `pwd -W`, whose fork is slow under MSYS. `%`, ESC and
-/// BEL are percent-encoded so a folder name cannot end the sequence early or be
-/// mis-decoded, and `$?` is preserved for anything the user appends to PROMPT_COMMAND.
+/// Emits OSC 7 for `$PWD`; avoids `pwd -W`, whose fork is slow under MSYS. `%`, `#` and `?`
+/// are percent-encoded so the path stays a `file:` URL path, and ESC, BEL, CR and LF so a folder
+/// name cannot end the sequence early or be dropped from it, and `$?` is preserved for anything the user appends to PROMPT_COMMAND.
 ///
 /// It also reports each new command as OSC 133;E (percent-encoded so `;`, ESC, BEL and newlines
 /// cannot end the sequence). The first prompt only seeds history from `EMBER_HIST` and records the
@@ -72,7 +72,7 @@ pub struct SpawnPlan {
 /// printed itself. New commands are detected by history number: `$HISTCMD`, except on bash < 4
 /// (macOS `/bin/bash` 3.2) where it stays at 1 inside `PROMPT_COMMAND`, so the number comes from `history 1`.
 /// bash 3.2 also cannot mark the seeds as saved, so there they are written back to the history file.
-const BASH_OSC7: &str = r#"__ember_cn() { if [ "${BASH_VERSINFO[0]}" -ge 4 ]; then __ember_c=$HISTCMD; else local x; x=$(HISTTIMEFORMAT= history 1); x=${x#"${x%%[![:space:]]*}"}; __ember_c=${x%%[!0-9]*}; fi; }; __ember_osc7() { local s=$? p=${PWD//%/%25} h l; p=${p//$'\e'/%1B}; p=${p//$'\a'/%07}; printf '\033]7;file://localhost%s\033\\\033]133;A\033\\' "$p"; if [ -z "${__ember_hn+x}" ]; then __ember_nonce=$EMBER_NONCE; unset EMBER_NONCE; if [ -n "${EMBER_HIST+x}" ]; then while IFS= read -r l; do history -s -- "$l"; done <<< "$EMBER_HIST"; history -a /dev/null; unset EMBER_HIST; fi; __ember_cn; __ember_hn=$__ember_c; elif __ember_cn; [[ -n $__ember_nonce && $__ember_c != "$__ember_hn" ]]; then __ember_hn=$__ember_c; h=$(HISTTIMEFORMAT= history 1); h=${h#"${h%%[![:space:]]*}"}; h=${h#"${h%%[!0-9]*}"}; h=${h:2}; h=${h//%/%25}; h=${h//$'\e'/%1B}; h=${h//$'\a'/%07}; h=${h//;/%3B}; h=${h//$'\r'/%0D}; h=${h//$'\n'/%0A}; printf '\033]133;E;%s;%s\033\\' "$__ember_nonce" "$h"; fi; return $s; }; __ember_osc7"#;
+const BASH_OSC7: &str = r#"__ember_cn() { if [ "${BASH_VERSINFO[0]}" -ge 4 ]; then __ember_c=$HISTCMD; else local x; x=$(HISTTIMEFORMAT= history 1); x=${x#"${x%%[![:space:]]*}"}; __ember_c=${x%%[!0-9]*}; fi; }; __ember_osc7() { local s=$? p=${PWD//%/%25} h l; p=${p//\#/%23}; p=${p//\?/%3F}; p=${p//$'\e'/%1B}; p=${p//$'\a'/%07}; p=${p//$'\r'/%0D}; p=${p//$'\n'/%0A}; printf '\033]7;file://localhost%s\033\\\033]133;A\033\\' "$p"; if [ -z "${__ember_hn+x}" ]; then __ember_nonce=$EMBER_NONCE; unset EMBER_NONCE; if [ -n "${EMBER_HIST+x}" ]; then while IFS= read -r l; do history -s -- "$l"; done <<< "$EMBER_HIST"; history -a /dev/null; unset EMBER_HIST; fi; __ember_cn; __ember_hn=$__ember_c; elif __ember_cn; [[ -n $__ember_nonce && $__ember_c != "$__ember_hn" ]]; then __ember_hn=$__ember_c; h=$(HISTTIMEFORMAT= history 1); h=${h#"${h%%[![:space:]]*}"}; h=${h#"${h%%[!0-9]*}"}; h=${h:2}; h=${h//%/%25}; h=${h//$'\e'/%1B}; h=${h//$'\a'/%07}; h=${h//;/%3B}; h=${h//$'\r'/%0D}; h=${h//$'\n'/%0A}; printf '\033]133;E;%s;%s\033\\' "$__ember_nonce" "$h"; fi; return $s; }; __ember_osc7"#;
 /// Printed by bash right before each command runs (bash >= 4.4): OSC 133;C, "a program started".
 /// With the prompt hook's 133;A this tells the app whether something is running in the tab,
 /// which the process tree cannot show for MSYS (its fork helper exits, orphaning the child).

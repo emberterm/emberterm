@@ -175,6 +175,7 @@ fn bash_hook_escapes_percent_and_control_chars_and_keeps_status() {
     // for whatever the user appends after the hook.
     assert!(pc.contains("${PWD//%/%25}"), "{pc}");
     assert!(pc.contains("%1B") && pc.contains("%07"), "{pc}");
+    assert!(pc.contains("%23") && pc.contains("%3F"), "{pc}");
     assert!(
         pc.contains("local s=$?") && pc.contains("return $s"),
         "{pc}"
@@ -484,6 +485,63 @@ fn bash_hook_end_to_end() {
     }
 }
 
+/// A folder name with `#`, `?`, `%`, CR or LF; encoded, it must read back as a `file:` URL path.
+const URL_HOSTILE_PWD: &str = "/t/a#b?c%d\ne\rf";
+const URL_HOSTILE_ENCODED: &str = "]7;file://localhost/t/a%23b%3Fc%25d%0Ae%0Df\x1b";
+
+/// `#` would start a URL fragment and `?` a query, and CR/LF would be dropped from the OSC string,
+/// so the folder is encoded as a URL path, not only protected from ending the sequence.
+#[test]
+fn bash_hook_encodes_the_folder_as_a_url_path() {
+    use std::process::Command;
+    let Some(bash) = test_bash() else { return };
+    let out = Command::new(&bash)
+        .args([
+            "--norc",
+            "--noprofile",
+            "-c",
+            r#"eval "$PROMPT_COMMAND"; PWD=$EMBER_TEST_PWD; __ember_osc7"#,
+        ])
+        .env("PROMPT_COMMAND", BASH_OSC7)
+        .env("EMBER_TEST_PWD", URL_HOSTILE_PWD)
+        .output()
+        .unwrap();
+    let out = String::from_utf8_lossy(&out.stdout);
+    assert!(out.contains(URL_HOSTILE_ENCODED), "{out:?}");
+}
+
+/// Same as the bash case; skipped where zsh is not installed (Windows).
+#[test]
+fn zsh_hook_encodes_the_folder_as_a_url_path() {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    if Command::new("zsh").arg("--version").output().is_err() {
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let hook = super::zsh_hook::write_dir(&tmp.path().join("cache")).unwrap();
+    let mut child = Command::new("zsh")
+        .args(["-f", "-i", "+Z"])
+        .env("EMBER_TEST_PWD", URL_HOSTILE_PWD)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let script = format!(
+        "source '{}'; PWD=$EMBER_TEST_PWD; __ember_precmd; exit\n",
+        hook.join(".zshenv").display()
+    );
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(script.as_bytes())
+        .unwrap();
+    let out = String::from_utf8_lossy(&child.wait_with_output().unwrap().stdout).into_owned();
+    assert!(out.contains(URL_HOSTILE_ENCODED), "{out:?}");
+}
+
 fn bash_major(bash: &std::path::Path) -> u32 {
     let out = std::process::Command::new(bash)
         .args(["-c", "echo ${BASH_VERSINFO[0]}"])
@@ -661,7 +719,7 @@ fn zsh_hook_reports_folder_prompt_command_start_and_command() {
     assert!(s.contains(r"\033]133;C\033\\"), "{s}");
     assert!(s.contains(r"\033]133;E;%s;%s\033\\"), "{s}");
     // Same encoding as the bash hook: a folder or command cannot end the sequence early.
-    for enc in ["%25", "%1B", "%07", "%3B", "%0D", "%0A"] {
+    for enc in ["%25", "%23", "%3F", "%1B", "%07", "%3B", "%0D", "%0A"] {
         assert!(s.contains(enc), "{enc}: {s}");
     }
 }
