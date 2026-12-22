@@ -2,8 +2,10 @@
   import { tick } from "svelte";
   import { Btn } from "@emberterm/ui";
   import ConfirmDialog from "../chrome/ConfirmDialog.svelte";
+  import { focusCurrentPane } from "../session/copyLast.js";
   import { activeTheme, allThemes } from "../theme/store.js";
   import type { Profile } from "../ipc/client.js";
+  import { trapFocus } from "../utils/trapFocus.js";
   import AboutSettings from "./AboutSettings.svelte";
   import ProfileEditor from "./ProfileEditor.svelte";
   import SettingGroups from "./SettingGroups.svelte";
@@ -35,6 +37,9 @@
   const items = $derived(buildItems({ themes: $allThemes.map((t) => t.name), profiles: profiles.list, shells: profiles.shells }));
   const search = $derived(query.trim());
   const results = $derived(searchItems(items, search));
+  const shown = $derived(search ? results : items.filter((i) => i.page === page));
+  /** Shortcuts have no control to tab to, so the list itself takes focus: arrow keys can then scroll it. */
+  const readOnly = $derived(shown.length > 0 && shown.every((i) => i.kind === "shortcut"));
   const title = $derived.by(() => {
     if (search) return `${results.length || "No"} result${results.length === 1 ? "" : "s"} for “${search}”`;
     if (editing) return editing.profile ? "Edit profile" : "New profile";
@@ -42,6 +47,7 @@
   });
 
   $effect(() => { if (open) profiles.load(); });
+  $effect(() => searchEl?.focus()); // it exists only while Settings is open
 
   /** Runs `go`, after asking when it would drop unsaved edits. */
   function leave(go: () => void) {
@@ -80,6 +86,7 @@
   async function keepEditing() {
     const focused = pendingLeave?.focused;
     pendingLeave = null;
+    await tick(); // the question holds focus until it is gone
     if (focused instanceof HTMLElement) focused.focus();
     await keepFocus();
   }
@@ -94,77 +101,79 @@
 </script>
 
 {#if open}
-  <!-- svelte-ignore a11y_click_events_have_key_events -->
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="settings-overlay" onclick={close} onkeydown={onKeydown}>
-    <div class="settings-panel" style:color-scheme={$activeTheme.kind} bind:this={panelEl} onclick={(e) => e.stopPropagation()} role="dialog" tabindex="-1" aria-label="Settings">
-      <nav aria-label="Settings pages">
-        <div class="search">
-          <input bind:this={searchEl} bind:value={query} placeholder="Search settings" aria-label="Search settings" autocomplete="off" spellcheck={false} />
-          {#if query}<button type="button" class="icon-btn" aria-label="Clear search" onclick={clearSearch}>×</button>{/if}
-        </div>
-        {#each PAGES as p (p.id)}
-          <button type="button" class="nav-item" aria-current={!search && page === p.id ? "page" : undefined} onclick={() => showPage(p.id)}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d={p.icon} /></svg>
-            {p.label}
-          </button>
-        {/each}
-      </nav>
-
-      <div class="main">
-        <header>
-          {#if editing && !search}<button type="button" class="icon-btn" aria-label="Back to profiles" onclick={() => leave(closeEditor)}>←</button>{/if}
-          <h2 aria-live="polite">{title}</h2>
-          <button type="button" class="icon-btn" aria-label="Close settings" onclick={close}>×</button>
-        </header>
-
-        {#if editing}
-          <!-- Hidden, not removed, while a search is shown: the half-edited profile must survive it. -->
-          <div class="editor-host" hidden={!!search}>
-            {#key editing}
-              <ProfileEditor
-                bind:this={editor}
-                profile={editing.profile}
-                onSave={(p) => { profiles.put(p); closeEditor(); }}
-                onCancel={() => leave(closeEditor)}
-                onTest={(p) => { editing = null; onClose(); onTestProfile?.(p.id); }}
-                onDelete={(id) => { profiles.remove(id); closeEditor(); }}
-              />
-            {/key}
+  <div use:trapFocus={focusCurrentPane}>
+    <!-- svelte-ignore a11y_click_events_have_key_events -->
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div class="settings-overlay" onclick={close} onkeydown={onKeydown}>
+      <div class="settings-panel" style:color-scheme={$activeTheme.kind} bind:this={panelEl} onclick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" tabindex="-1" aria-label="Settings">
+        <nav aria-label="Settings pages">
+          <div class="search">
+            <input bind:this={searchEl} bind:value={query} placeholder="Search settings" aria-label="Search settings" autocomplete="off" spellcheck={false} />
+            {#if query}<button type="button" class="icon-btn" aria-label="Clear search" onclick={clearSearch}>×</button>{/if}
           </div>
-        {/if}
-        {#if search || !editing}
-          <!-- UpdateView's sticky footer relies on the 20px bottom padding. -->
-          {#key search ? "search" : page}
-            <div class="content">
-              {#if search}
-                <SettingGroups items={results} query={search} {profiles} onEditProfile={edit} />
-              {:else if page === "about"}
-                <AboutSettings />
-              {:else}
-                <SettingGroups items={items.filter((i) => i.page === page)} {profiles} onEditProfile={edit} />
-                {#if page === "profiles"}
-                  <div class="new-profile"><Btn variant="primary" onclick={() => edit()}>New profile</Btn></div>
-                {:else if page === "keyboard"}
-                  <p class="note">On macOS, use Cmd in place of Ctrl.</p>
-                {/if}
-              {/if}
+          {#each PAGES as p (p.id)}
+            <button type="button" class="nav-item" aria-current={!search && page === p.id ? "page" : undefined} onclick={() => showPage(p.id)}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d={p.icon} /></svg>
+              {p.label}
+            </button>
+          {/each}
+        </nav>
+
+        <div class="main">
+          <header>
+            {#if editing && !search}<button type="button" class="icon-btn" aria-label="Back to profiles" onclick={() => leave(closeEditor)}>←</button>{/if}
+            <h2 aria-live="polite">{title}</h2>
+            <button type="button" class="icon-btn" aria-label="Close settings" onclick={close}>×</button>
+          </header>
+
+          {#if editing}
+            <!-- Hidden, not removed, while a search is shown: the half-edited profile must survive it. -->
+            <div class="editor-host" hidden={!!search}>
+              {#key editing}
+                <ProfileEditor
+                  bind:this={editor}
+                  profile={editing.profile}
+                  onSave={(p) => { profiles.put(p); closeEditor(); }}
+                  onCancel={() => leave(closeEditor)}
+                  onTest={(p) => { editing = null; onClose(); onTestProfile?.(p.id); }}
+                  onDelete={(id) => { profiles.remove(id); closeEditor(); }}
+                />
+              {/key}
             </div>
-          {/key}
-        {/if}
+          {/if}
+          {#if search || !editing}
+            <!-- UpdateView's sticky footer relies on the 20px bottom padding. -->
+            {#key search ? "search" : page}
+              <div class="content" {...(readOnly ? { role: "region", tabindex: 0, "aria-label": title } : {})}>
+                {#if search}
+                  <SettingGroups items={shown} query={search} {profiles} onEditProfile={edit} />
+                {:else if page === "about"}
+                  <AboutSettings />
+                {:else}
+                  <SettingGroups items={shown} {profiles} onEditProfile={edit} />
+                  {#if page === "profiles"}
+                    <div class="new-profile"><Btn variant="primary" onclick={() => edit()}>New profile</Btn></div>
+                  {:else if page === "keyboard"}
+                    <p class="note">On macOS, use Cmd in place of Ctrl.</p>
+                  {/if}
+                {/if}
+              </div>
+            {/key}
+          {/if}
+        </div>
       </div>
     </div>
+    {#if pendingLeave}
+      <ConfirmDialog
+        title="Discard your changes?"
+        message="This profile has edits that are not saved."
+        confirmLabel="Discard"
+        cancelLabel="Keep editing"
+        onCancel={keepEditing}
+        onConfirm={() => { const p = pendingLeave; pendingLeave = null; p?.go(); }}
+      />
+    {/if}
   </div>
-  {#if pendingLeave}
-    <ConfirmDialog
-      title="Discard your changes?"
-      message="This profile has edits that are not saved."
-      confirmLabel="Discard"
-      cancelLabel="Keep editing"
-      onCancel={keepEditing}
-      onConfirm={() => { const p = pendingLeave; pendingLeave = null; p?.go(); }}
-    />
-  {/if}
 {/if}
 
 <style>
@@ -226,6 +235,7 @@
   .editor-host { flex: 1; min-height: 0; display: flex; }
   .editor-host[hidden] { display: none; }
 
+  .content:focus-visible { outline-offset: -2px; }
   .content { flex: 1; min-height: 0; overflow-y: auto; padding: 0 26px 20px; }
   .new-profile { margin-top: 16px; }
   .note { margin: 14px 0 0; font-size: 12.5px; color: var(--fg-muted); }

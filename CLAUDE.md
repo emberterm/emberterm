@@ -77,7 +77,7 @@ packages/app/src/
     nonces.ts            ← per-session secret that authenticates OSC 133;E command marks
     busyTabs.ts          ← how many tabs have a program running (the update card's restart warning)
     previewActions.ts    ← open the preview: from a path in the output, the file dialog, the palette/shortcut, or a cat command (opt-in)
-    copyLast.ts          ← "Copy last command + output": pane registry, focused pane, header, masking, clipboard, toast
+    copyLast.ts          ← "Copy last command + output": pane registry, focused pane (focusCurrentPane gives it the keyboard back), header, masking, clipboard, toast
   terminal/
     Grid.svelte          ← xterm.js Terminal per session; OSC 7/133/52, title, bell, find, context menu
     TabPane.svelte       ← one tab: one Grid or a split of two
@@ -97,6 +97,7 @@ packages/app/src/
     shortcuts.ts         ← window-level shortcuts: single source for the key handler and Settings → Keyboard
     tabLabel.ts, fontFamily.ts, clock.ts, bell.ts, warnings.ts
     history.ts           ← which commands are kept for restore (10 per pane, no leading space, no secret-looking text)
+    trapFocus.ts         ← Svelte action: keeps Tab and focus inside a modal (not showModal(), which would cover the toasts)
     menuPosition.ts, portal.ts   ← context menus stay on screen and paint above the status bar
     updater.ts           ← createUpdater(deps): check → available card → install (download, install, relaunch) only on the second click; late answers ignored
     releaseNotes.ts      ← versions between yours and the new one, notes trimmed to Highlights/Changes/Fixes, dates

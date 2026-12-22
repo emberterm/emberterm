@@ -4,12 +4,13 @@ import { get } from "svelte/store";
 vi.mock("../ipc/client.js", () => ({ profileList: vi.fn(), sessionBusy: vi.fn() }));
 
 import { profileList, sessionBusy, type Profile } from "../ipc/client.js";
-import { activeTabId, addTab, setPaneCwd, tabs, toasts } from "../stores/app.js";
+import { activeTab, activeTabId, addTab, setPaneCwd, setTabSplit, tabs, toasts } from "../stores/app.js";
 import { forgetPane, markPaneBusy } from "../stores/paneBusy.js";
 import {
   copiedMessage,
   copyFocusedPaneLastOutput,
   copyLastOutput,
+  focusCurrentPane,
   forgetPaneCapture,
   registerPaneCapture,
   setFocusedPane,
@@ -26,7 +27,7 @@ const marksCapture: Capture = {
 
 const writeText = vi.fn();
 const messages = () => get(toasts).map((t) => t.message);
-const fakePane = (c: Capture) => ({ capture: vi.fn((_busy: boolean) => c) });
+const fakePane = (c: Capture) => ({ capture: vi.fn((_busy: boolean) => c), focus: vi.fn() });
 
 beforeEach(() => {
   tabs.set([]);
@@ -167,5 +168,20 @@ describe("copyFocusedPaneLastOutput", () => {
     tabs.set([]);
     await copyFocusedPaneLastOutput({ raw: false });
     expect(messages()).toEqual(["Nothing to copy yet"]);
+  });
+});
+
+describe("focusCurrentPane", () => {
+  it("focuses the pane last typed in, or the active tab's primary pane when that one is elsewhere", () => {
+    const [s1, s2] = [fakePane(marksCapture), fakePane(marksCapture)];
+    registerPaneCapture("s1", s1);
+    registerPaneCapture("s2", s2);
+    setFocusedPane("s2");
+    focusCurrentPane();
+    expect(s2.focus).not.toHaveBeenCalled();
+    expect(s1.focus).toHaveBeenCalledTimes(1);
+    setTabSplit(get(activeTab)!.id, "s2", "horizontal");
+    focusCurrentPane();
+    expect(s2.focus).toHaveBeenCalledTimes(1);
   });
 });

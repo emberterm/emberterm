@@ -58,7 +58,7 @@
     text-align: left;
     cursor: pointer;
   }
-  .head:focus-visible { outline: 2px solid var(--accent-glow); outline-offset: 1px; border-radius: 4px; }
+  .head:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 4px; }
   .chev { color: var(--fg-muted); flex: none; transition: transform 0.15s ease; }
   .chev.open { transform: rotate(90deg); }
   .ver { font-weight: 600; }
