@@ -1,6 +1,7 @@
 <script lang="ts">
   import { profileUpsert, profileDelete, type Profile } from "../ipc/client.js";
   import { Btn } from "@emberterm/ui";
+  import SettingRow from "./SettingRow.svelte";
   import { open } from "@tauri-apps/plugin-dialog";
   import { untrack } from "svelte";
 
@@ -26,6 +27,14 @@
   let envRows = $state<{ key: string; val: string }[]>(
     Object.entries(initial?.env ?? {}).map(([key, val]) => ({ key, val })),
   );
+
+  const draft = () => JSON.stringify([name, shell, argsStr, cwd, envRows]);
+  const untouched = draft();
+
+  /** Whether leaving now would lose edits. */
+  export function isDirty(): boolean {
+    return draft() !== untouched;
+  }
 
   let saving = $state(false);
   let testing = $state(false);
@@ -89,158 +98,85 @@
 </script>
 
 <div class="profile-editor">
-  <h3>{profile ? "Edit Profile" : "New Profile"}</h3>
-
-  <!-- Basic fields -->
-  <div class="field-row">
-    <label class="field" style="flex:1">
-      <span class="label">Name</span>
-      <input bind:value={name} placeholder="My Shell" />
-    </label>
-  </div>
-
-  <label class="field">
-    <span class="label">Shell</span>
-    <input bind:value={shell} placeholder="pwsh.exe, bash, zsh…" />
-  </label>
-
-  <div class="field-row">
-    <label class="field" style="flex:1">
-      <span class="label">Arguments</span>
-      <input bind:value={argsStr} placeholder="-NoLogo" />
-    </label>
-    <div class="field" style="flex:1">
-      <label class="label" for="profile-cwd">Working directory</label>
+  <div class="fields">
+    <SettingRow id="profile-name" label="Name" labels>
+      <input id="profile-name" bind:value={name} placeholder="My Shell" />
+    </SettingRow>
+    <SettingRow id="profile-shell" label="Shell" labels>
+      <input id="profile-shell" bind:value={shell} placeholder="pwsh.exe, bash, zsh…" spellcheck={false} />
+    </SettingRow>
+    <SettingRow id="profile-args" label="Arguments" labels>
+      <input id="profile-args" bind:value={argsStr} placeholder="-NoLogo" spellcheck={false} />
+    </SettingRow>
+    <SettingRow id="profile-cwd" label="Working directory" labels>
       <div class="input-with-btn">
-        <input id="profile-cwd" bind:value={cwd} placeholder="~" />
+        <input id="profile-cwd" bind:value={cwd} placeholder="~" spellcheck={false} />
         <button class="browse-btn" onclick={browseCwd} type="button" aria-label="Browse for folder" title="Browse for folder">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
           </svg>
         </button>
       </div>
-    </div>
+    </SettingRow>
+    <SettingRow id="profile-env" label="Environment variables">
+      <Btn label="Add environment variable" onclick={addEnvRow}>Add</Btn>
+      {#if envRows.length > 0}
+        <div class="env-rows">
+          {#each envRows as row, i}
+            <div class="env-row">
+              <input class="env-key" bind:value={row.key} placeholder="KEY" aria-label="Name of variable {i + 1}" spellcheck={false} />
+              <span class="env-eq" aria-hidden="true">=</span>
+              <input class="env-val" bind:value={row.val} placeholder="value" aria-label="Value of variable {i + 1}" spellcheck={false} />
+              <button class="env-remove" onclick={() => removeEnvRow(i)} type="button" aria-label="Remove variable {i + 1}">×</button>
+            </div>
+          {/each}
+        </div>
+      {/if}
+    </SettingRow>
   </div>
 
-  <!-- Environment variables -->
-  <div class="field">
-    <div class="env-header">
-      <span class="label">Environment variables</span>
-      <button class="add-env-btn" onclick={addEnvRow} type="button">+ Add</button>
-    </div>
-    {#if envRows.length > 0}
-      <div class="env-rows">
-        {#each envRows as row, i}
-          <div class="env-row">
-            <input class="env-key" bind:value={row.key} placeholder="KEY" spellcheck={false} />
-            <span class="env-eq">=</span>
-            <input class="env-val" bind:value={row.val} placeholder="value" spellcheck={false} />
-            <button class="env-remove" onclick={() => removeEnvRow(i)} type="button" aria-label="Remove">×</button>
-          </div>
-        {/each}
-      </div>
-    {/if}
-  </div>
-
-  {#if error}
-    <p class="error">{error}</p>
-  {/if}
-
-  <div class="actions">
-    {#if confirmDelete}
-      <span class="confirm-msg">Delete "{name}"?</span>
-      <Btn variant="danger" onclick={doDelete} disabled={deleting}>{deleting ? "Deleting…" : "Yes, delete"}</Btn>
-      <Btn variant="ghost" onclick={() => (confirmDelete = false)} disabled={deleting}>Cancel</Btn>
-    {:else}
-      <div class="actions-left">
-        {#if profile}
-          <Btn variant="danger" onclick={() => (confirmDelete = true)}>Delete</Btn>
-        {/if}
-      </div>
-      <div class="actions-right">
-        <Btn variant="ghost" onclick={onCancel} disabled={saving || testing}>Cancel</Btn>
-        {#if onTest}
-          <Btn variant="ghost" onclick={test} disabled={saving || testing}>{testing ? "Opening…" : "Test"}</Btn>
-        {/if}
+  <div class="footer">
+    {#if error}<p class="error" role="alert">{error}</p>{/if}
+    <div class="actions">
+      {#if confirmDelete}
+        <span class="confirm-msg">Delete "{name}"?</span>
+        <Btn variant="danger" onclick={doDelete} disabled={deleting}>{deleting ? "Deleting…" : "Yes, delete"}</Btn>
+        <Btn onclick={() => (confirmDelete = false)} disabled={deleting}>Keep it</Btn>
+      {:else}
+        <div class="actions-left">
+          {#if profile}<Btn variant="danger" onclick={() => (confirmDelete = true)}>Delete</Btn>{/if}
+        </div>
+        <Btn onclick={onCancel} disabled={saving || testing}>Cancel</Btn>
+        {#if onTest}<Btn onclick={test} disabled={saving || testing}>{testing ? "Opening…" : "Test"}</Btn>{/if}
         <Btn variant="primary" onclick={save} disabled={saving || testing}>{saving ? "Saving…" : "Save"}</Btn>
-      </div>
-    {/if}
+      {/if}
+    </div>
   </div>
 </div>
 
 <style>
-  .profile-editor { display: flex; flex-direction: column; gap: 12px; }
-  h3 { margin: 0 0 4px; font-size: 14px; color: var(--fg, #e6edf3); }
+  .profile-editor { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .fields { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 26px 20px; }
 
-  .field { display: flex; flex-direction: column; gap: 4px; }
-  .field-row { display: flex; gap: 10px; }
+  input { width: 300px; box-sizing: border-box; padding: 6px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--bg); color: var(--fg); font: inherit; font-size: 13px; }
 
-  .label {
-    font-size: 11px;
-    color: var(--fg-muted, #7d8590);
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-  }
+  .input-with-btn { display: flex; gap: 4px; width: 300px; }
+  .input-with-btn input { flex: 1; min-width: 0; }
+  .browse-btn { flex: none; display: flex; align-items: center; justify-content: center; width: 32px; border: 1px solid var(--border); border-radius: 7px; background: var(--bg); color: var(--fg-muted); cursor: pointer; }
+  .browse-btn:hover { color: var(--fg); }
 
-  input {
-    background: var(--bg, #0d1117);
-    border: 1px solid var(--border, #21262d);
-    border-radius: 4px;
-    color: var(--fg, #e6edf3);
-    font-size: 13px;
-    padding: 6px 10px;
-    outline: none;
-    font-family: inherit;
-    width: 100%;
-    box-sizing: border-box;
-  }
+  .env-rows { flex: 1 0 100%; display: flex; flex-direction: column; gap: 6px; }
+  .env-row { display: flex; align-items: center; gap: 6px; }
+  .env-key, .env-val { min-width: 0; font-family: var(--font-mono, monospace); }
+  .env-key { flex: 0 1 180px; }
+  .env-val { flex: 1; }
+  .env-eq { color: var(--fg-muted); }
+  .env-remove { flex: none; padding: 2px 6px; border: none; background: transparent; color: var(--fg-muted); font-size: 16px; line-height: 1; cursor: pointer; }
+  .env-remove:hover { color: var(--red); }
 
-  input:focus { border-color: var(--accent, #FF6B35); }
-
-  .input-with-btn { display: flex; gap: 4px; }
-  .browse-btn {
-    flex-shrink: 0;
-    display: flex; align-items: center; justify-content: center;
-    width: 30px;
-    background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    color: var(--fg-muted);
-    cursor: pointer;
-  }
-  .browse-btn:hover { color: var(--fg); border-color: var(--accent); }
-  .browse-btn:focus-visible { outline: 2px solid var(--accent-glow); outline-offset: 1px; }
-
-  /* Env vars */
-  .env-header { display: flex; align-items: center; justify-content: space-between; }
-  .add-env-btn {
-    background: transparent;
-    border: none;
-    color: var(--accent, #FF6B35);
-    cursor: pointer;
-    font-size: 11px;
-    padding: 0;
-  }
-  .add-env-btn:hover { opacity: 0.8; }
-
-  .env-rows { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
-  .env-row { display: flex; align-items: center; gap: 4px; }
-  .env-key { flex: 0 0 120px; font-family: monospace !important; font-size: 12px !important; }
-  .env-val { flex: 1; font-family: monospace !important; font-size: 12px !important; }
-  .env-eq { color: var(--fg-muted, #7d8590); font-size: 13px; flex-shrink: 0; }
-  .env-remove {
-    background: transparent; border: none; color: var(--fg-muted, #7d8590);
-    cursor: pointer; font-size: 16px; padding: 0 2px; line-height: 1; flex-shrink: 0;
-  }
-  .env-remove:hover { color: var(--red, #f85149); }
-
-  /* Overrides */
-
-  .error { color: var(--red, #f85149); font-size: 12px; margin: 0; }
-
-  /* Actions */
-  .actions { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+  .footer { padding: 12px 26px; border-top: 1px solid var(--border); }
+  .error { margin: 0 0 10px; font-size: 12.5px; color: var(--red); }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .actions-left { flex: 1; }
-  .actions-right { display: flex; gap: 8px; }
-  .confirm-msg { flex: 1; font-size: 13px; color: var(--fg, #e6edf3); }
+  .confirm-msg { flex: 1; font-size: 13px; color: var(--fg); }
 </style>

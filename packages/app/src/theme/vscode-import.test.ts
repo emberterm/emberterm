@@ -31,6 +31,12 @@ const minimalDark: VsCodeTheme = {
 };
 
 describe("vscodeToTheme", () => {
+  it("picks button text that reads on the accent", () => {
+    const withAccent = (focusBorder: string) => vscodeToTheme({ ...minimalDark, colors: { ...minimalDark.colors, focusBorder } }, "t");
+    expect(withAccent("#ffd400").vars["--accent-fg"]).toBe("#000000");
+    expect(withAccent("#1f6feb").vars["--accent-fg"]).toBe("#ffffff");
+  });
+
   it("preserves id and name", () => {
     const theme = vscodeToTheme(minimalDark, "test-dark");
     expect(theme.id).toBe("test-dark");

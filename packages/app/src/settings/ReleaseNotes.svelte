@@ -63,7 +63,7 @@
   .chev.open { transform: rotate(90deg); }
   .ver { font-weight: 600; }
   .date { color: var(--fg-muted); }
-  .tag { margin-left: auto; font-size: 11px; padding: 1px 8px; border-radius: 10px; background: var(--accent-soft); color: var(--fg); }
+  .tag { margin-left: auto; font-size: 12px; padding: 1px 8px; border-radius: 10px; background: var(--accent-soft); color: var(--fg); }
 
   .body { padding: 0 2px 10px 24px; }
   .none { margin: 0; font-size: 13px; color: var(--fg-muted); }

@@ -6,11 +6,12 @@
     title: string;
     message: string;
     confirmLabel: string;
+    cancelLabel?: string;
     onConfirm: () => void;
     onCancel: () => void;
   }
 
-  let { title, message, confirmLabel, onConfirm, onCancel }: Props = $props();
+  let { title, message, confirmLabel, cancelLabel = "Cancel", onConfirm, onCancel }: Props = $props();
 
   let cancelBtn: HTMLElement | undefined = $state();
 
@@ -28,7 +29,7 @@
     <h2 id="cd-title">{title}</h2>
     <p id="cd-msg">{message}</p>
     <div class="actions">
-      <span bind:this={cancelBtn}><Btn variant="ghost" onclick={onCancel}>Cancel</Btn></span>
+      <span bind:this={cancelBtn}><Btn variant="ghost" onclick={onCancel}>{cancelLabel}</Btn></span>
       <Btn variant="danger" onclick={onConfirm}>{confirmLabel}</Btn>
     </div>
   </div>

@@ -391,7 +391,7 @@
     background: var(--accent, #FF6B35);
     border: none;
     border-radius: 8px;
-    color: white;
+    color: var(--accent-fg);
     cursor: pointer;
     font-size: 14px;
     font-weight: 600;

@@ -1,5 +1,8 @@
 <script lang="ts">
   interface Props {
+    /** The row's id: its label names the number, and its hint describes it. */
+    id: string;
+    /** Used in the names of the buttons. */
     label: string;
     value: number;
     min: number;
@@ -8,10 +11,11 @@
     /** Digits kept after the decimal point (also trims float noise like 1.2000000476). */
     decimals?: number;
     suffix?: string;
+    describedBy?: string;
     onChange: (value: number) => void;
   }
 
-  let { label, value, min, max, step = 1, decimals = 0, suffix = "", onChange }: Props = $props();
+  let { id, label, value, min, max, step = 1, decimals = 0, suffix = "", describedBy, onChange }: Props = $props();
 
   const round = (n: number) => Number(n.toFixed(decimals));
   const clamp = (n: number) => Math.min(max, Math.max(min, n));
@@ -35,62 +39,28 @@
   }
 </script>
 
-<div class="stepper">
-  <span class="label" id="lbl-{label}">{label}</span>
-  <div class="control" role="group" aria-labelledby="lbl-{label}">
-    <button type="button" aria-label="Decrease {label}" disabled={value <= min} onclick={() => set(value - step)}>−</button>
-    <input
-      type="number"
-      {min}
-      {max}
-      {step}
-      value={round(value)}
-      oninput={onInput}
-      onblur={onBlur}
-      aria-labelledby="lbl-{label}"
-    />
-    <button type="button" aria-label="Increase {label}" disabled={value >= max} onclick={() => set(value + step)}>+</button>
-    {#if suffix}<span class="suffix">{suffix}</span>{/if}
-  </div>
+<div class="control">
+  <button type="button" aria-label="Decrease {label}" disabled={value <= min} onclick={() => set(value - step)}>−</button>
+  <input {id} type="number" {min} {max} {step} value={round(value)} oninput={onInput} onblur={onBlur} aria-describedby={describedBy} />
+  {#if suffix}<span class="suffix">{suffix}</span>{/if}
+  <button type="button" aria-label="Increase {label}" disabled={value >= max} onclick={() => set(value + step)}>+</button>
 </div>
 
 <style>
-  .stepper { display: flex; flex-direction: column; gap: 6px; }
+  .control { display: flex; align-items: stretch; border: 1px solid var(--border); border-radius: 7px; background: var(--bg); overflow: hidden; }
 
-  .label { font-size: 12px; color: var(--fg-muted); }
+  .control:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-  .control {
-    display: inline-flex;
-    align-items: stretch;
-    width: fit-content;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    background: var(--bg);
-    overflow: hidden;
-  }
-
-  .control:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-glow); }
-
-  button {
-    width: 32px;
-    border: none;
-    background: transparent;
-    color: var(--fg-muted);
-    font-size: 16px;
-    line-height: 1;
-    cursor: pointer;
-    transition: background 0.12s, color 0.12s;
-  }
-
-  button:hover:not(:disabled) { background: var(--bg-elev-2); color: var(--fg); }
-  button:focus-visible { outline: 2px solid var(--accent-glow); outline-offset: -2px; }
+  button { width: 32px; border: none; background: transparent; color: var(--fg-muted); font-size: 16px; line-height: 1; cursor: pointer; }
+  button:first-child { border-right: 1px solid var(--border); }
+  button:last-child { border-left: 1px solid var(--border); }
+  button:hover:not(:disabled) { background: color-mix(in srgb, var(--fg) 8%, transparent); color: var(--fg); }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   button:disabled { opacity: 0.35; cursor: default; }
 
-  input[type="number"] {
-    width: 56px;
+  input {
+    width: 60px;
     border: none;
-    border-left: 1px solid var(--border);
-    border-right: 1px solid var(--border);
     background: transparent;
     color: var(--fg);
     font: inherit;
@@ -98,13 +68,13 @@
     font-variant-numeric: tabular-nums;
     text-align: center;
     padding: 6px 4px;
-    outline: none;
+    outline: none; /* drawn around the whole control */
     appearance: textfield;
     -moz-appearance: textfield;
   }
 
-  input[type="number"]::-webkit-outer-spin-button,
-  input[type="number"]::-webkit-inner-spin-button { appearance: none; margin: 0; }
+  input::-webkit-outer-spin-button,
+  input::-webkit-inner-spin-button { appearance: none; margin: 0; }
 
-  .suffix { align-self: center; padding: 0 10px 0 8px; font-size: 12px; color: var(--fg-muted); }
+  .suffix { align-self: center; padding-right: 10px; font-size: 13px; color: var(--fg-muted); }
 </style>

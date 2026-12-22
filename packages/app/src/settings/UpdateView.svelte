@@ -40,6 +40,8 @@
   // otherwise hear nothing when the card replaces it.
   $effect(() => {
     if (kind !== "available" || !cardEl || !titleEl) return;
+    // The card can also appear in the Settings search results; do not take focus from the search box.
+    if (document.activeElement instanceof HTMLInputElement) return;
     untrack(() => {
       cardEl?.scrollIntoView({ block: "nearest" });
       titleEl?.focus({ preventScroll: true });

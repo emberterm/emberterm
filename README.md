@@ -25,7 +25,7 @@ tabs, splits, folders and your last commands. No account, no telemetry. It is bu
 - **Copy, paste, find:** Ctrl+C (with a selection) / Ctrl+Shift+C, Ctrl+V, a right-click menu, Ctrl+Shift+F to search the scrollback, and Ctrl+click opens links; on macOS, Cmd+C and Cmd+Shift+F copy and find. Shift+Enter adds a new line in AI coding CLIs instead of sending the prompt. Ctrl+Shift+E copies the last command and its output as text (secrets masked), for pasting into an AI assistant
 - **Stays fast under load:** WebGL rendering, heavy output is batched so a flood does not freeze the window, and large pastes, window resizes and git lookups stay cheap
 - **Themes:** 7 built-in, or paste any VS Code theme JSON; the choice is remembered
-- **Settings you would expect:** fixed-width font picker, font size, padding, cursor, scrollback, bell, keymap reference
+- **Settings you would expect:** fixed-width font picker, font size, padding, cursor, scrollback, bell, all of it searchable, and a shortcut list
 - **Command palette:** Ctrl+Shift+P for tabs, profiles, splits, themes and the Markdown preview
 - **Status bar:** shell, folder, git branch and changes, size, clock
 - **Safe defaults:** programs cannot set your clipboard unless you allow it, and the app runs under a strict Content Security Policy

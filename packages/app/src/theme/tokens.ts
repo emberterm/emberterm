@@ -8,6 +8,7 @@ export const TOKENS = {
   fg: "--fg",
   fgMuted: "--fg-muted",
   accent: "--accent",
+  accentFg: "--accent-fg",
   accentSoft: "--accent-soft",
   accentGlow: "--accent-glow",
   danger: "--danger",

@@ -1,12 +1,14 @@
 <script lang="ts">
-  import AppearanceSettings from "./AppearanceSettings.svelte";
-  import TerminalSettings from "./TerminalSettings.svelte";
-  import ThemeEditor from "./ThemeEditor.svelte";
-  import KeymapSettings from "./KeymapSettings.svelte";
+  import { tick } from "svelte";
+  import { Btn } from "@emberterm/ui";
+  import ConfirmDialog from "../chrome/ConfirmDialog.svelte";
+  import { activeTheme, allThemes } from "../theme/store.js";
+  import type { Profile } from "../ipc/client.js";
   import AboutSettings from "./AboutSettings.svelte";
   import ProfileEditor from "./ProfileEditor.svelte";
-  import { Btn } from "@emberterm/ui";
-  import { profileList, profileUpsert, configGet, configUpdate, detectBuiltinProfiles, type Profile, type BuiltinProfileSpec } from "../ipc/client.js";
+  import SettingGroups from "./SettingGroups.svelte";
+  import { PAGES, buildItems, pageLabel, searchItems, type Page } from "./items.js";
+  import { createProfileSettings } from "./profileSettings.svelte.js";
 
   interface Props {
     open: boolean;
@@ -17,463 +19,214 @@
 
   let { open, onClose, onTestProfile }: Props = $props();
 
-  type Category = "appearance" | "profiles" | "terminal" | "colorscheme" | "keymap" | "about";
+  const profiles = createProfileSettings();
 
-  let activeCategory = $state<Category>("appearance");
-  let profiles = $state<Profile[]>([]);
-  let builtins = $state<BuiltinProfileSpec[]>([]);
-  let addingBuiltin = $state<string | null>(null); // id of spec being saved
-  let editingProfile = $state<Profile | null>(null);
-  let creatingProfile = $state(false);
-  let searchQuery = $state("");
-  let defaultProfile = $state("");
+  let page = $state<Page>("appearance");
+  let query = $state("");
+  /** The profile editor, when it is open; no profile means a new one. */
+  let editing = $state<{ profile?: Profile } | null>(null);
+  let editor = $state<ReturnType<typeof ProfileEditor>>();
+  /** What to do once the user agrees to drop unsaved edits. */
+  let pendingLeave = $state<{ go: () => void; focused: Element | null } | null>(null);
 
-  const CATEGORIES: { id: Category; label: string; keywords: string[]; icon: string }[] = [
-    {
-      id: "appearance", label: "Appearance",
-      keywords: ["theme", "font", "family", "size", "line height", "color", "style", "padding", "window"],
-      icon: "M2 9a1 1 0 0 1 1-1h1.5l1-3h3l1 3H11a1 1 0 0 1 1 1v1H2zM4 10v2h8v-2M6 4l.5 1.5h3L10 4",
-    },
-    {
-      id: "profiles", label: "Profiles",
-      keywords: ["shell", "profile", "pwsh", "bash", "zsh", "cmd", "env", "default"],
-      icon: "M6 7a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM1 11a5 5 0 0 1 10 0",
-    },
-    {
-      id: "terminal", label: "Terminal",
-      keywords: ["cursor", "scrollback", "blink", "bold", "close", "behavior", "rendering"],
-      icon: "M1 4l3 3-3 3M7 10h4",
-    },
-    {
-      id: "colorscheme", label: "Color Scheme",
-      keywords: ["theme", "color", "scheme", "dark", "light", "import", "vscode"],
-      icon: "M6 1a5 5 0 1 0 0 10A5 5 0 0 0 6 1zM6 3v6M3 6h6",
-    },
-    {
-      id: "keymap", label: "Keymap",
-      keywords: ["key", "shortcut", "hotkey", "ctrl", "cmd", "binding"],
-      icon: "M1 3h10v6H1zM3 3v6M5 3v6M7 3v6M9 3v6M1 6h10",
-    },
-    {
-      id: "about", label: "About",
-      keywords: ["about", "version", "github", "license", "credits", "ember", "help", "issue"],
-      icon: "M6 1a5 5 0 1 0 0 10A5 5 0 0 0 6 1zM6 5.2v3.3M6 3.4v.1",
-    },
-  ];
+  let panelEl = $state<HTMLElement>();
+  let searchEl = $state<HTMLInputElement>();
 
-  const visibleCategories = $derived(
-    searchQuery.trim()
-      ? CATEGORIES.filter((c) => {
-          const q = searchQuery.toLowerCase();
-          return (
-            c.label.toLowerCase().includes(q) ||
-            c.keywords.some((k) => k.includes(q))
-          );
-        })
-      : CATEGORIES
-  );
-
-  $effect(() => {
-    if (!open) return;
-    // Load profiles and the persisted default_profile together so the
-    // dropdown reflects the actual config value, not a hardcoded fallback.
-    Promise.all([profileList(), configGet()]).then(([p, cfg]) => {
-      profiles = p;
-      const c = cfg as { behavior?: { default_profile?: string } };
-      const saved = c?.behavior?.default_profile ?? "";
-      defaultProfile = saved || (p[0]?.id ?? "");
-    }).catch(() => {});
-    // Detect available built-in shells once per panel open
-    detectBuiltinProfiles().then((b) => { builtins = b; }).catch(() => {});
+  const items = $derived(buildItems({ themes: $allThemes.map((t) => t.name), profiles: profiles.list, shells: profiles.shells }));
+  const search = $derived(query.trim());
+  const results = $derived(searchItems(items, search));
+  const title = $derived.by(() => {
+    if (search) return `${results.length || "No"} result${results.length === 1 ? "" : "s"} for “${search}”`;
+    if (editing) return editing.profile ? "Edit profile" : "New profile";
+    return pageLabel(page);
   });
 
-  /** Built-ins whose shell isn't already covered by a saved profile. */
-  const availableBuiltins = $derived(
-    builtins.filter((b) => !profiles.some((p) => p.shell.toLowerCase() === b.shell.toLowerCase()))
-  );
+  $effect(() => { if (open) profiles.load(); });
 
-  async function addBuiltin(spec: BuiltinProfileSpec) {
-    addingBuiltin = spec.id;
-    try {
-      const profile: Profile = {
-        id: spec.id.replace("builtin-", ""),
-        name: spec.name,
-        shell: spec.shell,
-        args: spec.args,
-        cwd: "~",
-        env: {},
-      };
-      await profileUpsert(profile);
-      profiles = [...profiles, profile];
-    } catch { /* ignore */ } finally {
-      addingBuiltin = null;
-    }
+  /** Runs `go`, after asking when it would drop unsaved edits. */
+  function leave(go: () => void) {
+    if (editing && editor?.isDirty()) pendingLeave = { go, focused: document.activeElement };
+    else go();
   }
 
-  async function onDefaultProfileChange(e: Event) {
-    const id = (e.currentTarget as HTMLSelectElement).value;
-    defaultProfile = id;
-    await configUpdate({ behavior: { default_profile: id } });
+  /** Escape and Tab only work while focus is inside, so take it back when the focused control is gone. */
+  async function keepFocus(preferred?: HTMLElement) {
+    await tick();
+    if (panelEl && !panelEl.contains(document.activeElement)) (preferred ?? panelEl).focus();
   }
 
-  function handleKeydown(e: KeyboardEvent) {
-    if (e.key === "Escape") onClose();
+  function showPage(id: Page) {
+    leave(() => { page = id; query = ""; editing = null; keepFocus(); });
+  }
+
+  function edit(profile?: Profile) {
+    leave(() => { page = "profiles"; query = ""; editing = { profile }; keepFocus(); });
+  }
+
+  function closeEditor() {
+    editing = null;
+    keepFocus();
+  }
+
+  function clearSearch() {
+    query = "";
+    keepFocus(searchEl);
+  }
+
+  function close() {
+    leave(() => { query = ""; editing = null; onClose(); });
+  }
+
+  async function keepEditing() {
+    const focused = pendingLeave?.focused;
+    pendingLeave = null;
+    if (focused instanceof HTMLElement) focused.focus();
+    await keepFocus();
+  }
+
+  function onKeydown(e: KeyboardEvent) {
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    if (query) clearSearch();
+    else if (editing) leave(closeEditor);
+    else close();
   }
 </script>
 
 {#if open}
   <!-- svelte-ignore a11y_click_events_have_key_events -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="settings-overlay" onclick={onClose} onkeydown={handleKeydown}>
-    <div class="settings-panel" onclick={(e) => e.stopPropagation()} role="dialog" tabindex="-1" aria-label="Settings">
-
-      <!-- Left nav -->
-      <nav class="settings-nav">
-        <div class="nav-search-wrap">
-          <input
-            class="nav-search"
-            placeholder="Search…"
-            bind:value={searchQuery}
-            autocomplete="off"
-            spellcheck={false}
-          />
+  <div class="settings-overlay" onclick={close} onkeydown={onKeydown}>
+    <div class="settings-panel" style:color-scheme={$activeTheme.kind} bind:this={panelEl} onclick={(e) => e.stopPropagation()} role="dialog" tabindex="-1" aria-label="Settings">
+      <nav aria-label="Settings pages">
+        <div class="search">
+          <input bind:this={searchEl} bind:value={query} placeholder="Search settings" aria-label="Search settings" autocomplete="off" spellcheck={false} />
+          {#if query}<button type="button" class="icon-btn" aria-label="Clear search" onclick={clearSearch}>×</button>{/if}
         </div>
-        {#each visibleCategories as cat}
-          <button
-            class="nav-item"
-            class:active={activeCategory === cat.id}
-            onclick={() => { activeCategory = cat.id; }}
-            title={cat.label}
-          >
-            <svg class="nav-icon" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d={cat.icon} />
-            </svg>
-            <span>{cat.label}</span>
+        {#each PAGES as p (p.id)}
+          <button type="button" class="nav-item" aria-current={!search && page === p.id ? "page" : undefined} onclick={() => showPage(p.id)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d={p.icon} /></svg>
+            {p.label}
           </button>
         {/each}
-        {#if visibleCategories.length === 0}
-          <span class="nav-empty">No matches</span>
-        {/if}
       </nav>
 
-      <!-- Right content -->
-      <div class="settings-content">
-        <button class="close-btn" aria-label="Close settings" onclick={onClose}>×</button>
+      <div class="main">
+        <header>
+          {#if editing && !search}<button type="button" class="icon-btn" aria-label="Back to profiles" onclick={() => leave(closeEditor)}>←</button>{/if}
+          <h2 aria-live="polite">{title}</h2>
+          <button type="button" class="icon-btn" aria-label="Close settings" onclick={close}>×</button>
+        </header>
 
-        {#if activeCategory === "appearance"}
-          <h2 class="section-title">Appearance</h2>
-          <AppearanceSettings />
-
-        {:else if activeCategory === "profiles"}
-          {#if creatingProfile || editingProfile}
-            <ProfileEditor
-              profile={editingProfile ?? undefined}
-              onSave={(p) => {
-                profiles = [...profiles.filter((x) => x.id !== p.id), p];
-                creatingProfile = false;
-                editingProfile = null;
-              }}
-              onCancel={() => { creatingProfile = false; editingProfile = null; }}
-              onTest={(p) => {
-                creatingProfile = false;
-                editingProfile = null;
-                onClose();
-                onTestProfile?.(p.id);
-              }}
-              onDelete={(deletedId) => {
-                profiles = profiles.filter((p) => p.id !== deletedId);
-                creatingProfile = false;
-                editingProfile = null;
-              }}
-            />
-          {:else}
-            <h2 class="section-title">Profiles</h2>
-            <div class="profiles-section">
-              <div class="default-profile-row">
-                <label class="default-label" for="default-profile-select">Default profile for new tabs</label>
-                <select id="default-profile-select" class="default-select" value={defaultProfile} onchange={onDefaultProfileChange}>
-                  {#each profiles as p}
-                    <option value={p.id}>{p.name}</option>
-                  {/each}
-                </select>
-              </div>
-              <div class="profiles-list">
-                {#each profiles as p}
-                  <div class="profile-row">
-                    <span class="profile-name">{p.name}</span>
-                    <span class="profile-shell">{p.shell}</span>
-                    <Btn variant="ghost" size="sm" onclick={() => (editingProfile = p)}>Edit</Btn>
-                  </div>
-                {/each}
-                <Btn variant="primary" onclick={() => (creatingProfile = true)}>+ New Profile</Btn>
-              </div>
-
-              {#if availableBuiltins.length > 0}
-                <div class="builtins-section">
-                  <h4 class="builtins-heading">Available on this system</h4>
-                  <div class="builtins-list">
-                    {#each availableBuiltins as spec}
-                      <div class="builtin-row">
-                        <div class="builtin-info">
-                          <span class="builtin-name">{spec.name}</span>
-                          <span class="builtin-desc">{spec.description}</span>
-                        </div>
-                        <span class="builtin-shell">{spec.shell}</span>
-                        <Btn
-                          variant="ghost"
-                          size="sm"
-                          onclick={() => addBuiltin(spec)}
-                          disabled={addingBuiltin === spec.id}
-                        >{addingBuiltin === spec.id ? "Adding…" : "Add"}</Btn>
-                      </div>
-                    {/each}
-                  </div>
-                </div>
+        {#if editing}
+          <!-- Hidden, not removed, while a search is shown: the half-edited profile must survive it. -->
+          <div class="editor-host" hidden={!!search}>
+            {#key editing}
+              <ProfileEditor
+                bind:this={editor}
+                profile={editing.profile}
+                onSave={(p) => { profiles.put(p); closeEditor(); }}
+                onCancel={() => leave(closeEditor)}
+                onTest={(p) => { editing = null; onClose(); onTestProfile?.(p.id); }}
+                onDelete={(id) => { profiles.remove(id); closeEditor(); }}
+              />
+            {/key}
+          </div>
+        {/if}
+        {#if search || !editing}
+          <!-- UpdateView's sticky footer relies on the 20px bottom padding. -->
+          {#key search ? "search" : page}
+            <div class="content">
+              {#if search}
+                <SettingGroups items={results} query={search} {profiles} onEditProfile={edit} />
+              {:else if page === "about"}
+                <AboutSettings />
+              {:else}
+                <SettingGroups items={items.filter((i) => i.page === page)} {profiles} onEditProfile={edit} />
+                {#if page === "profiles"}
+                  <div class="new-profile"><Btn variant="primary" onclick={() => edit()}>New profile</Btn></div>
+                {:else if page === "keyboard"}
+                  <p class="note">On macOS, use Cmd in place of Ctrl.</p>
+                {/if}
               {/if}
             </div>
-          {/if}
-
-        {:else if activeCategory === "terminal"}
-          <h2 class="section-title">Terminal</h2>
-          <TerminalSettings />
-
-        {:else if activeCategory === "colorscheme"}
-          <h2 class="section-title">Color Scheme</h2>
-          <ThemeEditor />
-
-        {:else if activeCategory === "keymap"}
-          <h2 class="section-title">Keymap</h2>
-          <KeymapSettings />
-
-        {:else if activeCategory === "about"}
-          <h2 class="section-title">About</h2>
-          <AboutSettings />
+          {/key}
         {/if}
       </div>
     </div>
   </div>
+  {#if pendingLeave}
+    <ConfirmDialog
+      title="Discard your changes?"
+      message="This profile has edits that are not saved."
+      confirmLabel="Discard"
+      cancelLabel="Keep editing"
+      onCancel={keepEditing}
+      onConfirm={() => { const p = pendingLeave; pendingLeave = null; p?.go(); }}
+    />
+  {/if}
 {/if}
 
 <style>
   .settings-overlay {
+    /* Themes may draw borders in almost the background color; Settings needs its lines to show. */
+    --line: color-mix(in srgb, var(--border), color-mix(in srgb, var(--fg) 35%, var(--bg-elev)));
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.5);
-    backdrop-filter: blur(4px);
-    -webkit-backdrop-filter: blur(4px);
+    z-index: 900;
     display: flex;
     align-items: center;
     justify-content: center;
-    z-index: 900;
+    background: rgba(0, 0, 0, 0.4);
     animation: fade-in 120ms ease;
   }
 
-  @keyframes fade-in {
-    from { opacity: 0; }
-    to { opacity: 1; }
-  }
+  @keyframes fade-in { from { opacity: 0; } }
 
   .settings-panel {
+    --border: var(--line);
     display: flex;
-    width: 820px;
+    width: 880px;
     max-width: calc(100vw - 48px);
-    height: 580px;
-    max-height: calc(100vh - 96px);
-    background: var(--bg-elev, #010409);
-    border: 1px solid var(--border, #21262d);
-    border-radius: 10px;
-    box-shadow: 0 24px 64px rgba(0,0,0,0.6);
+    height: 640px;
+    max-height: calc(100vh - 64px);
+    background: var(--bg-elev);
+    color: var(--fg);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
     overflow: hidden;
-    position: relative;
-    animation: slide-in 220ms cubic-bezier(.2,.8,.2,1);
   }
+  .settings-panel:focus { outline: none; }
 
-  @keyframes slide-in {
-    from { opacity: 0; transform: translateY(-8px) scale(0.98); }
-    to { opacity: 1; transform: translateY(0) scale(1); }
-  }
+  nav { display: flex; flex-direction: column; gap: 2px; width: 204px; flex: none; box-sizing: border-box; padding: 14px 10px; border-right: 1px solid var(--border); overflow-y: auto; }
 
-  /* ── Left nav ───────────────────────────────────────────── */
-  .settings-nav {
-    display: flex;
-    flex-direction: column;
-    width: 200px;
-    flex-shrink: 0;
-    border-right: 1px solid var(--border, #21262d);
-    padding: 8px 0;
-    gap: 2px;
-  }
+  .search { position: relative; margin-bottom: 12px; }
+  .search input { width: 100%; box-sizing: border-box; padding: 6px 28px 6px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--bg); color: var(--fg); font: inherit; font-size: 13px; }
+  .search input::placeholder { color: var(--fg-muted); opacity: 1; }
+  .search input:focus-visible { outline-offset: 0; }
+  .search .icon-btn { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); font-size: 16px; }
 
-  .nav-search-wrap {
-    padding: 0 8px 8px;
-    border-bottom: 1px solid var(--border, #21262d);
-    margin-bottom: 4px;
-  }
+  .nav-item { display: flex; align-items: center; gap: 10px; flex: none; padding: 7px 10px; border: 0; border-radius: 7px; background: transparent; color: var(--fg-muted); font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; }
+  .nav-item:last-child { margin-top: auto; }
+  .nav-item:hover { color: var(--fg); background: color-mix(in srgb, var(--fg) 6%, transparent); }
+  .nav-item[aria-current] { color: var(--fg); background: color-mix(in srgb, var(--accent) 16%, transparent); font-weight: 600; }
+  .nav-item:focus-visible { outline-offset: -2px; }
+  .nav-item svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .nav-item[aria-current] svg { color: var(--accent); }
 
-  .nav-search {
-    width: 100%;
-    background: rgba(255,255,255,0.04);
-    border: 1px solid var(--border, #21262d);
-    border-radius: 4px;
-    color: var(--fg, #e6edf3);
-    font-size: 12px;
-    padding: 5px 8px;
-    outline: none;
-    box-sizing: border-box;
-  }
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 
-  .nav-search::placeholder { color: var(--fg-muted, #7d8590); }
-  .nav-search:focus { border-color: var(--accent, #FF6B35); }
+  header { flex: none; display: flex; align-items: center; gap: 8px; padding: 13px 20px 12px 26px; border-bottom: 1px solid var(--border); }
+  h2 { flex: 1; min-width: 0; margin: 0; font-size: 17px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-  .nav-empty {
-    font-size: 11px;
-    color: var(--fg-muted, #7d8590);
-    padding: 8px 16px;
-    opacity: 0.6;
-  }
+  .icon-btn { flex: none; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--fg-muted); font: inherit; font-size: 19px; line-height: 1; cursor: pointer; }
+  .icon-btn:hover { color: var(--fg); background: color-mix(in srgb, var(--fg) 8%, transparent); }
 
-  .nav-item {
-    background: transparent;
-    border: none;
-    color: var(--fg-muted, #7d8590);
-    cursor: pointer;
-    font-size: 13px;
-    padding: 8px 14px;
-    text-align: left;
-    border-radius: 4px;
-    margin: 0 4px;
-    transition: color 0.1s, background 0.1s;
-    display: flex;
-    align-items: center;
-    gap: 9px;
-  }
+  .editor-host { flex: 1; min-height: 0; display: flex; }
+  .editor-host[hidden] { display: none; }
 
-  .nav-item:hover { color: var(--fg, #e6edf3); background: rgba(255,255,255,0.04); }
-  .nav-item.active { color: var(--fg, #e6edf3); background: rgba(255,255,255,0.08); }
-
-  .nav-icon {
-    width: 13px;
-    height: 13px;
-    flex-shrink: 0;
-    opacity: 0.75;
-  }
-
-  .nav-item.active .nav-icon { opacity: 1; }
-
-  /* ── Right content ──────────────────────────────────────── */
-  .settings-content {
-    flex: 1;
-    overflow-y: auto;
-    padding: 20px 24px;
-    position: relative;
-  }
-
-  .section-title {
-    margin: 0 0 16px;
-    font-size: 15px;
-    font-weight: 600;
-    color: var(--fg, #e6edf3);
-    padding-right: 32px; /* don't overlap close button */
-  }
-
-  .close-btn {
-    position: absolute;
-    top: 12px;
-    right: 14px;
-    background: transparent;
-    border: none;
-    color: var(--fg-muted, #7d8590);
-    cursor: pointer;
-    font-size: 20px;
-    line-height: 1;
-    padding: 0;
-  }
-
-  .close-btn:hover { color: var(--fg, #e6edf3); }
-
-  /* ── Profiles ───────────────────────────────────────────── */
-  .profiles-section { display: flex; flex-direction: column; gap: 14px; }
-
-  .default-profile-row {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 10px 12px;
-    background: rgba(255,255,255,0.03);
-    border: 1px solid var(--border, #21262d);
-    border-radius: 6px;
-  }
-
-  .default-label {
-    flex: 1;
-    font-size: 13px;
-    color: var(--fg, #e6edf3);
-    white-space: nowrap;
-  }
-
-  .default-select {
-    background: var(--bg, #0d1117);
-    border: 1px solid var(--border, #21262d);
-    border-radius: 4px;
-    color: var(--fg, #e6edf3);
-    font-size: 13px;
-    padding: 5px 8px;
-    outline: none;
-    cursor: pointer;
-  }
-
-  .default-select:focus { border-color: var(--accent, #FF6B35); }
-
-  .profiles-list { display: flex; flex-direction: column; gap: 6px; }
-
-  .profile-row {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 8px 10px;
-    background: rgba(255,255,255,0.03);
-    border: 1px solid var(--border, #21262d);
-    border-radius: 5px;
-  }
-
-  .profile-name { flex: 1; font-size: 13px; color: var(--fg, #e6edf3); }
-  .profile-shell { font-size: 11px; color: var(--fg-muted, #7d8590); font-family: monospace; }
-
-  .profiles-list :global(.btn) { align-self: flex-start; margin-top: 4px; }
-
-  /* ── Built-in shells ────────────────────────────────────── */
-  .builtins-section { display: flex; flex-direction: column; gap: 8px; }
-
-  .builtins-heading {
-    margin: 0;
-    font-size: 11px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--fg-muted, #7d8590);
-  }
-
-  .builtins-list { display: flex; flex-direction: column; gap: 4px; }
-
-  .builtin-row {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 8px 10px;
-    background: rgba(255,255,255,0.02);
-    border: 1px dashed var(--border, #21262d);
-    border-radius: 5px;
-  }
-
-  .builtin-info {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-  }
-
-  .builtin-name { font-size: 13px; color: var(--fg, #e6edf3); }
-  .builtin-desc { font-size: 11px; color: var(--fg-muted, #7d8590); }
-  .builtin-shell { font-size: 11px; color: var(--fg-muted, #7d8590); font-family: monospace; flex-shrink: 0; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .content { flex: 1; min-height: 0; overflow-y: auto; padding: 0 26px 20px; }
+  .new-profile { margin-top: 16px; }
+  .note { margin: 14px 0 0; font-size: 12.5px; color: var(--fg-muted); }
 </style>

@@ -1,6 +1,7 @@
 import { writable, derived, get } from "svelte/store";
 import { configGet, configUpdate } from "../ipc/client.js";
 import { pushToast } from "../stores/app.js";
+import { savedValue } from "../stores/savedValue.js";
 import { parseThemeConfig, resolveThemeId } from "./themeConfig.js";
 import { vscodeToTheme, applyThemeVars, type EmberTheme, type VsCodeTheme } from "./vscode-import.js";
 
@@ -47,46 +48,51 @@ const DEFAULT_THEME_ID = "ember-dark";
 // Imported themes are saved as the original JSON text and re-imported at startup.
 const customSources = new Map<string, string>();
 
-function persist(appearance: Record<string, unknown>) {
-  configUpdate({ appearance }).catch((e) => pushToast(`Couldn't save the theme: ${e}`));
+const savedTheme = savedValue(activeThemeId, (id) => configUpdate({ appearance: { theme: id } }));
+
+/** Applied at once, put back if saving fails. */
+export function setTheme(id: string): Promise<void> {
+  return savedTheme.update(id);
 }
 
-export function setTheme(id: string) {
-  activeThemeId.set(id);
-  persist({ theme: id });
-}
-
-function addCustomTheme(json: string): EmberTheme | null {
+function parseCustomTheme(json: string): EmberTheme | null {
   try {
-    const theme = vscodeToTheme(JSON.parse(json) as VsCodeTheme);
-    customThemes.update((ts) => {
-      const idx = ts.findIndex((t) => t.id === theme.id);
-      if (idx >= 0) {
-        ts[idx] = theme;
-        return [...ts];
-      }
-      return [...ts, theme];
-    });
-    customSources.set(theme.id, json);
-    return theme;
+    return vscodeToTheme(JSON.parse(json) as VsCodeTheme);
   } catch {
     return null;
   }
 }
 
-export function importTheme(json: string): EmberTheme | null {
-  const theme = addCustomTheme(json);
-  if (theme) persist({ custom_themes: [...customSources.values()] });
-  return theme;
+function addCustomTheme(theme: EmberTheme, json: string) {
+  customThemes.update((ts) => (ts.some((t) => t.id === theme.id) ? ts.map((t) => (t.id === theme.id ? theme : t)) : [...ts, theme]));
+  customSources.set(theme.id, json);
+}
+
+/** Adds a VS Code theme and switches to it. A theme that could not be saved is not added. */
+export async function importTheme(json: string): Promise<"imported" | "invalid" | "not-saved"> {
+  const theme = parseCustomTheme(json);
+  if (!theme) return "invalid";
+  try {
+    await configUpdate({ appearance: { custom_themes: [...new Map(customSources).set(theme.id, json).values()] } });
+  } catch (e) {
+    pushToast(`Couldn't save the theme: ${e}`);
+    return "not-saved";
+  }
+  addCustomTheme(theme, json);
+  await setTheme(theme.id);
+  return "imported";
 }
 
 /** Restores the imported themes and the selected theme from config.toml (call once at startup). */
 export async function loadThemeConfig(): Promise<void> {
   try {
     const { themeId, customJson } = parseThemeConfig(await configGet());
-    customJson.forEach(addCustomTheme);
+    for (const json of customJson) {
+      const theme = parseCustomTheme(json);
+      if (theme) addCustomTheme(theme, json);
+    }
     const ids = get(allThemes).map((t) => t.id);
-    activeThemeId.set(resolveThemeId(themeId, ids, DEFAULT_THEME_ID));
+    savedTheme.load(resolveThemeId(themeId, ids, DEFAULT_THEME_ID));
   } catch {
     // keep the default theme
   }

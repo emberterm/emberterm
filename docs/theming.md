@@ -15,13 +15,13 @@ out of the box.
 | GitHub Dark | Dark |
 | Solarized Dark | Dark |
 
-Switch themes via `Ctrl+Shift+P` → type "Theme" — or open **Settings → Color Scheme**. Your choice is remembered across restarts.
+Switch themes via `Ctrl+Shift+P` → type "Theme" — or open **Settings → Appearance**. Your choice is remembered across restarts.
 
 ## Importing a VS Code Theme
 
 1. Find a theme on the [VS Code Marketplace](https://marketplace.visualstudio.com/search?target=VSCode&category=Themes).
 2. Download the `.json` file from the extension's source (usually `themes/*.json`).
-3. Open Settings → Color Scheme → **Import VS Code Theme**.
+3. Open Settings → Appearance → **Import VS Code theme…**.
 4. Paste the JSON and click **Import**.
 
 Imported themes are stored in `~/.config/ember/config.toml` and stay available after a restart.

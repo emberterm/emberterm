@@ -4,8 +4,16 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Changed
+
+- **Settings, redesigned:** everything about looks (theme, font, cursor, padding) is on the Appearance page, theme cards show a small preview, and every setting is one row with its control on the right. The title and close button stay in place while a page scrolls. (#113)
+- **Settings search:** finds the settings themselves, from every page, and you can change them right in the results. "bell", "clipboard", "markdown" and "update" used to find nothing. (#113)
+- **Profiles:** one list with a "Default" badge and "Make default". Leaving the profile editor with unsaved edits asks first. (#113)
+
 ### Fixed
 
+- **Settings that could not be saved:** the control goes back to its old value and a message says why. Most settings showed nothing. (#113)
+- **Main buttons:** the text is black or white, whichever reads better on the theme's accent color. It was always white. (#113)
 - Git Bash, WSL and zsh now report a folder whose name contains `#`, `?` or a line break as a valid `file:` URL, so other terminals and tools that read OSC 7 no longer cut it short (#103).
 
 ## [1.5.1] - 2026-12-11
