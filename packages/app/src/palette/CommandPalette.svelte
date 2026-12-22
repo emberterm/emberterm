@@ -10,12 +10,13 @@
     onOpenSettings?: () => void;
     onPreviewFile?: () => void;
     onCopyLastOutput?: (raw: boolean) => void;
+    onJumpPrompt?: (dir: "prev" | "next") => void;
     profiles?: Profile[];
     defaultProfileId?: string;
   }
 
   let {
-    open, onClose, onNewTab, onSplit, onOpenSettings, onPreviewFile, onCopyLastOutput,
+    open, onClose, onNewTab, onSplit, onOpenSettings, onPreviewFile, onCopyLastOutput, onJumpPrompt,
     profiles = [], defaultProfileId = "",
   }: Props = $props();
 
@@ -76,6 +77,22 @@
         section: "Commands",
         kind: "command",
         action: () => { onCopyLastOutput?.(true); onClose(); },
+      },
+      {
+        id: "prompt.prev",
+        label: "Go to the previous command",
+        section: "Commands",
+        kind: "command",
+        shortcut: "Ctrl+Shift+Up",
+        action: () => { onJumpPrompt?.("prev"); onClose(); },
+      },
+      {
+        id: "prompt.next",
+        label: "Go to the next command",
+        section: "Commands",
+        kind: "command",
+        shortcut: "Ctrl+Shift+Down",
+        action: () => { onJumpPrompt?.("next"); onClose(); },
       },
       {
         id: "settings.open",
@@ -189,7 +206,11 @@
     if (e.key === "Escape") { onClose(); return; }
     if (e.key === "ArrowDown") { e.preventDefault(); selectedIdx = Math.min(selectedIdx + 1, flatItems.length - 1); }
     if (e.key === "ArrowUp")   { e.preventDefault(); selectedIdx = Math.max(selectedIdx - 1, 0); }
-    if (e.key === "Enter" && flatItems[selectedIdx]) { activate(flatItems[selectedIdx]); return; }
+    if (e.key === "Enter" && flatItems[selectedIdx]) {
+      e.preventDefault(); // an action may focus the terminal, and this Enter must not reach its shell
+      activate(flatItems[selectedIdx]);
+      return;
+    }
     if (e.key === "Tab") {
       e.preventDefault();
       selectedIdx = e.shiftKey

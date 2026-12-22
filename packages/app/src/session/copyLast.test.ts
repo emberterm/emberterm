@@ -27,7 +27,7 @@ const marksCapture: Capture = {
 
 const writeText = vi.fn();
 const messages = () => get(toasts).map((t) => t.message);
-const fakePane = (c: Capture) => ({ capture: vi.fn((_busy: boolean) => c), focus: vi.fn() });
+const fakePane = (c: Capture) => ({ capture: vi.fn((_busy: boolean) => c), focus: vi.fn(), jump: () => true });
 
 beforeEach(() => {
   tabs.set([]);

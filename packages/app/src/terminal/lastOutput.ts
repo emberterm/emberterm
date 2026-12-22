@@ -8,9 +8,10 @@ export const HEAD_LINES = 40;
 export const MAX_LINE_CHARS = 4000;
 /**
  * Prompt marks kept per pane; older ones are disposed so a long session does not pile them up.
- * It also bounds how many empty Enter presses can sit between now and the last real command.
+ * It also bounds how many empty Enter presses can sit between now and the last real command, and
+ * how far back the prompt shortcuts go.
  */
-export const MAX_MARKS = 64;
+export const MAX_MARKS = 500;
 
 export interface LineLike {
   isWrapped: boolean;
@@ -109,6 +110,14 @@ export interface PromptMarks {
   /** The shell printed 133;C: a command started running, whether or not it will be reported. */
   noteRan(): void;
   capture(buf: BufferLike, busy: boolean): Capture;
+  /** Rows of the prompts still in the buffer, oldest first. */
+  lines(): number[];
+  /** Forgets every prompt, once the buffer they were in is gone. */
+  clear(): void;
+  /** The newest prompt's command has started and no prompt followed yet. */
+  running(): boolean;
+  /** The prompt of the command that just finished and the prompt after it; null once either is gone. */
+  finished(): { from: MarkerLike; to: MarkerLike } | null;
 }
 
 interface Entry {
@@ -140,6 +149,18 @@ export function createPromptMarks(): PromptMarks {
     setCommand(cmd) {
       const newest = entries.at(-1);
       if (newest) newest.command = cmd;
+    },
+
+    lines: () => entries.filter((e) => !e.marker.isDisposed).map((e) => e.marker.line),
+    running: () => ranSincePrompt,
+
+    clear() {
+      for (const e of entries.splice(0)) e.marker.dispose();
+    },
+
+    finished() {
+      const [from, to] = entries.slice(-2).map((e) => e.marker);
+      return to && !from.isDisposed && !to.isDisposed ? { from, to } : null;
     },
 
     capture(buf, busy) {
