@@ -12,7 +12,7 @@
   // ── Theme selection ─────────────────────────────────────────────────────────
 
   const THEMES = [
-    { id: "ember-dark",  label: "Ember Dark",  bg: "#0d1117", fg: "#e6edf3", accent: "#FF6B35" },
+    { id: "ember-dark",  label: "Ember Dark",  bg: "#16120f", fg: "#efe6dd", accent: "#FF6B35" },
     { id: "ember-light", label: "Ember Light",  bg: "#f6f8fa", fg: "#24292f", accent: "#FF6B35" },
     { id: "tokyo-night", label: "Tokyo Night",  bg: "#1a1b2e", fg: "#a9b1d6", accent: "#7aa2f7" },
   ] as const;
