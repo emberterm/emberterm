@@ -11,8 +11,11 @@ use crate::terminal::session::SessionId;
 
 // ── Session commands ─────────────────────────────────────────────────────────
 
+/// `id` is for SSH panes only: they keep their id when they connect again.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)] // each is one named argument of the IPC call
 pub async fn session_create(
+    id: Option<SessionId>,
     profile_id: Option<String>,
     cwd: Option<String>,
     history: Option<Vec<String>>,
@@ -21,14 +24,26 @@ pub async fn session_create(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<SessionId, String> {
-    let session_id = state.next_session_id();
+    let ssh_host = crate::ssh::host_of(profile_id.as_deref()).map(str::to_owned);
+    let session_id = match (id, &ssh_host) {
+        (Some(id), Some(_)) if crate::ssh::valid_pane_id(&id) => id,
+        (None, None) => state.next_session_id(),
+        _ => return Err("an SSH host needs a pane id of its own".into()),
+    };
+    // Connecting again: the ended connection is still in the map.
+    if let Some(old) = take_session(&state.sessions, &session_id) {
+        tokio::task::spawn_blocking(move || drop(old));
+    }
 
     // Resolve which profile to use:
     //   1. The explicitly requested profile_id, if provided.
     //   2. The config's default_profile setting.
     //   3. The first profile in the list.
     //   4. An inline default (no-clone fallback).
-    let profile: Option<crate::profile::Profile> = {
+    let profile: Option<crate::profile::Profile> = if let Some(host) = ssh_host {
+        let found = tokio::task::spawn_blocking(move || crate::ssh::profile_for(&host)).await;
+        Some(found.map_err(|e| e.to_string())??)
+    } else {
         let profiles = lock_or_recover(&state.profiles);
         let cfg = lock_or_recover(&state.config);
         if let Some(ref id) = profile_id {

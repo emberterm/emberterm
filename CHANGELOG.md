@@ -6,6 +6,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- **SSH hosts:** the hosts of `~/.ssh/config` are in the menu beside `+` and in the command palette, for a new tab or a split. EmberTerm runs your own `ssh`, so keys and passwords stay between you and it. A restored host, or one whose connection was lost, waits for Enter to connect. (#108)
 - **Notifications:** a "needs you" badge marks a tab when a program in it asks for you (`OSC 9`, `OSC 777`, or the bell while a command runs) or when a command of 10 seconds or more ends. A visible pane you are not in gets a yellow ring, and a desktop notification shows while EmberTerm is in the background. Ctrl+Shift+A goes to the pane that asked last. Settings → Notifications turns each off. (#106)
 - **Jump between commands:** Ctrl+Shift+Up and Ctrl+Shift+Down (Cmd on macOS) scroll to the previous or next prompt and tint it for a moment. Also in the command palette. (#107)
 - **Failed commands are marked:** a red bar beside the command; hover it for the exit code and the time. Ctrl+C is not a failure. Git Bash, WSL, PowerShell and zsh; not cmd. (#107)

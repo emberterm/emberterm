@@ -1,13 +1,19 @@
 <script lang="ts">
   import type { Profile } from "../ipc/client.js";
+  import { sshProfileId } from "../session/profiles.js";
+  import { hostDetail, refreshSshHosts, sshHosts } from "../stores/sshHosts.js";
+
+  /** More would make the menu longer than a small window; the palette lists them all. */
+  const HOSTS_SHOWN = 6;
 
   interface Props {
     profiles: Profile[];
     defaultProfileId: string;
     onPick: (profileId: string) => void;
+    onShowHosts: () => void;
   }
 
-  let { profiles, defaultProfileId, onPick }: Props = $props();
+  let { profiles, defaultProfileId, onPick, onShowHosts }: Props = $props();
 
   let open = $state(false);
   let button: HTMLButtonElement | undefined = $state();
@@ -19,6 +25,7 @@
     const r = button!.getBoundingClientRect();
     pos = { left: Math.max(4, Math.min(r.left, window.innerWidth - 204)), top: r.bottom + 4 };
     open = true;
+    void refreshSshHosts();
     queueMicrotask(() => menu?.querySelector<HTMLButtonElement>("button")?.focus());
   }
 
@@ -62,6 +69,20 @@
         {#if p.id === defaultProfileId}<small>default</small>{/if}
       </button>
     {/each}
+    {#if $sshHosts.length > 0}
+      <div class="group" role="group" aria-labelledby="ssh-hosts-label">
+        <div class="heading" id="ssh-hosts-label">SSH hosts</div>
+        {#each $sshHosts.slice(0, HOSTS_SHOWN) as h (h.name)}
+          <button role="menuitem" onclick={() => pick(sshProfileId(h.name))}>
+            <span class="host">{h.name}</span>
+            <small class="host">{hostDetail(h)}</small>
+          </button>
+        {/each}
+        {#if $sshHosts.length > HOSTS_SHOWN}
+          <button role="menuitem" onclick={() => { open = false; onShowHosts(); }}>All hosts…</button>
+        {/if}
+      </div>
+    {/if}
   </div>
 {/if}
 
@@ -101,6 +122,7 @@
 
   .menu button {
     display: flex;
+    align-items: baseline;
     justify-content: space-between;
     gap: 16px;
     padding: 6px 10px;
@@ -115,5 +137,8 @@
   }
 
   .menu button:hover, .menu button:focus-visible { background: var(--accent-soft); outline: none; }
+  .group { display: flex; flex-direction: column; margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--border); }
+  .heading { padding: 4px 10px; color: var(--fg-muted); font-size: 11px; }
+  .host { overflow: hidden; max-width: 180px; text-overflow: ellipsis; white-space: nowrap; }
   small { color: var(--fg-muted); font-size: 11px; }
 </style>

@@ -1,5 +1,6 @@
 import { writable, derived, get } from "svelte/store";
 import { HISTORY_MAX, appendCommand, shouldRecord } from "../utils/history.js";
+import { sshHostOf } from "../session/profiles.js";
 import { openPath, goBack, goForward, withSize, type PreviewState } from "../preview/previewState.js";
 
 export interface Tab {
@@ -128,11 +129,12 @@ function updateTabsIfChanged(fn: (ts: Tab[]) => Tab[] | null) {
   if (next) tabs.set(next);
 }
 
-/** OSC 7 from either pane of a tab. */
+/** OSC 7 from either pane of a tab. A folder on an SSH host is not kept: git and restore would look for it here. */
 export function setPaneCwd(sessionId: string, cwd: string) {
   updateTabsIfChanged((ts) => {
     let changed = false;
     const next = ts.map((t) => {
+      if (sshHostOf(t.sessionId === sessionId ? t.profileId : t.splitProfileId) !== null) return t;
       if (t.sessionId === sessionId && t.cwd !== cwd) { changed = true; return { ...t, cwd }; }
       if (t.splitSessionId === sessionId && t.splitCwd !== cwd) { changed = true; return { ...t, splitCwd: cwd }; }
       return t;

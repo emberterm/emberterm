@@ -7,6 +7,7 @@ import { isPaneBusy } from "../stores/paneBusy.js";
 import { capLines, formatCopy, splitCommand, type Capture } from "../terminal/lastOutput.js";
 import type { JumpDirection } from "../terminal/promptNav.js";
 import { redactSecrets } from "../utils/redact.js";
+import { sshHostOf } from "./profiles.js";
 
 export interface PaneCapture {
   capture(busy: boolean): Capture;
@@ -69,6 +70,8 @@ export function copiedMessage(a: { mode: Capture["mode"]; outputLines: number; m
 /** "Git Bash · <folder>": the context an assistant would otherwise have to ask for. */
 async function paneHeader(sessionId: string): Promise<string> {
   const ctx = paneContext(sessionId);
+  const host = sshHostOf(ctx?.profileId);
+  if (host !== null) return `SSH: ${host}`;
   let name = "Shell";
   try {
     name = (await profileList()).find((p) => p.id === ctx?.profileId)?.name ?? name;

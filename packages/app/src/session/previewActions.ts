@@ -5,6 +5,7 @@ import { activeTab, closePreview, openPreview, paneContext, pushPaneCommand, pus
 import { terminalConfig } from "../stores/terminalConfigStore.js";
 import { parseCatCommand } from "../preview/catCommand.js";
 import { previewErrorMessage } from "../preview/errors.js";
+import { sshHostOf } from "./profiles.js";
 
 /** Shows `path` in a tab's panel, but only if it reads; a bad file is a toast, not an empty panel. */
 async function openChecked(tabId: string, path: string): Promise<void> {
@@ -20,6 +21,8 @@ async function openChecked(tabId: string, path: string): Promise<void> {
 export async function previewFromTerminal(sessionId: string, raw: string): Promise<void> {
   const ctx = paneContext(sessionId);
   if (!ctx) return;
+  // The path is on the remote computer, and one with the same name may exist here.
+  if (sshHostOf(ctx.profileId) !== null) { pushToast("Files on an SSH host cannot be previewed"); return; }
   try {
     const path = await previewResolve({ profileId: ctx.profileId, cwd: ctx.cwd ?? "", raw });
     await openChecked(ctx.tabId, path);

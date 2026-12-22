@@ -431,3 +431,15 @@ describe("preview state", () => {
     expect(paneContext("nope")).toBeNull();
   });
 });
+
+describe("a pane on an SSH host", () => {
+  it("does not take the remote folder for a local one", () => {
+    tabs.set([]);
+    const id = addTab("ssh-1", "prod-db", "ssh", "ssh:prod-db");
+    setTabSplit(id, "s2", "horizontal", "gitbash");
+    setPaneCwd("ssh-1", "/srv/app");
+    setPaneCwd("s2", "/d/api");
+    expect(get(tabs)[0]).toMatchObject({ splitCwd: "/d/api" });
+    expect(get(tabs)[0].cwd).toBeUndefined();
+  });
+});

@@ -32,6 +32,13 @@ describe("previewFromTerminal", () => {
     expect(get(toasts)).toEqual([]);
   });
 
+  it("never looks here for a file on an SSH host", async () => {
+    addTab("ssh-1", "prod-db", "ssh", "ssh:prod-db");
+    await previewFromTerminal("ssh-1", "README.md");
+    expect(previewResolve).not.toHaveBeenCalled();
+    expect(get(toasts)).toHaveLength(1);
+  });
+
   it("tells the user when the path cannot be resolved, and opens nothing", async () => {
     vi.mocked(previewResolve).mockRejectedValue({ code: "unresolvable", reason: "network paths are not previewed" });
     await previewFromTerminal("s1", "//srv/a.md");
