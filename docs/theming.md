@@ -30,7 +30,7 @@ Switch themes via `Ctrl+Shift+P` → type "Theme" — or open **Settings → App
 3. Open Settings → Appearance → **Import VS Code theme…**.
 4. Paste the JSON and click **Import**.
 
-Imported themes are stored in `~/.config/ember/config.toml` and stay available after a restart.
+Imported themes are stored in `config.toml` in the settings folder (`%APPDATA%\ember` on Windows, `~/Library/Application Support/ember` on macOS) and stay available after a restart.
 
 ## Writing a Custom Theme
 

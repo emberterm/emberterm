@@ -49,7 +49,7 @@ EmberTerm is for you if you are...
 - **Finds your commands again:** jump from prompt to prompt; a red bar marks each command that failed, with its exit code and time on hover (not in cmd)
 - **Markdown preview:** Ctrl+click a `.md` name to read the file beside the terminal; it reloads when the file changes
 - **Copy for an AI assistant:** the last command and its output as text, with secrets masked. Shift+Enter adds a new line in AI coding CLIs instead of sending the prompt
-- **Find and links:** search the scrollback, and Ctrl+click opens links
+- **Find and links:** search the scrollback, and click a web link to open it in your browser
 
 ### Looks and settings
 
