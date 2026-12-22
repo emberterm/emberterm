@@ -4,6 +4,17 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-22
+
+### Highlights
+
+- **As many panes as fit:** split any pane, move between panes with Ctrl+Alt+arrows (Cmd+Alt on macOS), and get the whole layout back after a restart.
+- **Know when a tab needs you:** a badge, a ring around the pane and a desktop notification when a program asks for you or a long command ends.
+- **Workspaces and SSH hosts:** save a set of tabs under a name and open it again; open the hosts of your `~/.ssh/config` from the menu.
+- **Find your way in the output:** jump from prompt to prompt, and see failed commands marked in red.
+- **A new look:** a redesigned Settings, a new logo, six more color schemes, and a warm charcoal Ember Dark. Pick GitHub Dark to get the old look back.
+- **Changed keys:** Ctrl+Shift+W now closes the pane you are in, and the tab only with its last pane. A shell that exits closes only its own pane.
+
 ### Added
 
 - **More than two panes per tab:** Ctrl+Shift+\ and Ctrl+Shift+- split the pane you are in, with its shell and folder, as often as both halves keep at least 20 columns and 5 rows. The command palette still offers every shell. Ctrl+Alt+arrows (Cmd+Alt on macOS) move between panes; in a tab with one pane those keys go to the program. A line in the accent color marks the pane you are in, and the tab title and status bar follow it. (#111)
