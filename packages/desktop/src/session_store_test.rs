@@ -21,6 +21,7 @@ fn sample() -> SavedSession {
                         history: vec![],
                     },
                 }),
+                layout: None,
             },
             SavedTab::default(),
         ],
@@ -114,4 +115,29 @@ fn empty_history_is_not_serialized() {
     s.tabs[0].pane.history.clear();
     save_to(&path, &s).unwrap();
     assert!(!std::fs::read_to_string(&path).unwrap().contains("history"));
+}
+
+/// What the frontend writes for a split tab: `layout`, and `pane` and `split` for EmberTerm 1.5.1.
+#[test]
+fn layout_round_trips_in_the_shape_the_frontend_uses() {
+    let text = r#"{"version":1,"active_tab":0,"tabs":[{"custom_title":false,
+        "pane":{"cwd":"/d/a"},"split":{"direction":"horizontal","pane":{"cwd":"/d/b"}},
+        "layout":{"split":{"direction":"horizontal","ratio":0.3,"first":{"pane":{"cwd":"/d/a"}},
+            "second":{"split":{"direction":"vertical","ratio":0.5,"first":{"pane":{"cwd":"/d/b"}},"second":{"pane":{}}}}}}}]}"#;
+    let session: SavedSession = serde_json::from_str(text).unwrap();
+    let Some(SavedNode::Split(root)) = &session.tabs[0].layout else {
+        panic!("no split");
+    };
+    assert_eq!(root.ratio, 0.3);
+    assert!(matches!(&root.second, SavedNode::Split(s) if s.direction == "vertical"));
+    let expected: serde_json::Value = serde_json::from_str(text).unwrap();
+    assert_eq!(serde_json::to_value(&session).unwrap(), expected);
+}
+
+#[test]
+fn a_file_from_1_5_1_has_no_layout() {
+    let text = r#"{"version":1,"active_tab":0,"tabs":[{"custom_title":false,"pane":{},"split":{"direction":"vertical","pane":{}}}]}"#;
+    let session: SavedSession = serde_json::from_str(text).unwrap();
+    assert!(session.tabs[0].layout.is_none() && session.tabs[0].split.is_some());
+    assert!(!serde_json::to_string(&session).unwrap().contains("layout"));
 }

@@ -6,7 +6,7 @@
 
   interface Props {
     onNewTab: (profileId?: string) => void;
-    onCloseTab: (tabId: string, sessionId: string) => void;
+    onCloseTab: (tabId: string) => void;
     onDuplicateTab: (tabId: string) => void;
     onOpenSettings: () => void;
     onShowHosts: () => void;

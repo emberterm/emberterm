@@ -50,9 +50,11 @@ describe("SaveWorkspace", () => {
     typeName("payments");
     button("Save workspace").click();
     await tick();
-    expect(save).toHaveBeenCalledWith("payments", [
-      { custom_title: false, pane: { profile_id: "gitbash", cwd: "/d/payments-api" }, split: { direction: "vertical", pane: { profile_id: "pwsh" } } },
-    ], false);
+    const [first, second] = [{ profile_id: "gitbash", cwd: "/d/payments-api" }, { profile_id: "pwsh" }];
+    expect(save).toHaveBeenCalledWith("payments", [{
+      custom_title: false, pane: first, split: { direction: "vertical", pane: second },
+      layout: { split: { direction: "vertical", ratio: 0.5, first: { pane: first }, second: { pane: second } } },
+    }], false);
     expect(onClose).toHaveBeenCalled();
     expect(get(toasts)[0].message).toBe("Saved workspace payments (1 tab)");
   });

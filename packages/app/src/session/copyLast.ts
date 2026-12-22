@@ -4,6 +4,7 @@ import { get, writable } from "svelte/store";
 import { profileList, sessionBusy } from "../ipc/client.js";
 import { activeTab, paneContext, pushToast, toasts } from "../stores/app.js";
 import { isPaneBusy } from "../stores/paneBusy.js";
+import { findPane, mainPane, type PaneNode } from "../terminal/paneTree.js";
 import { capLines, formatCopy, splitCommand, type Capture } from "../terminal/lastOutput.js";
 import type { JumpDirection } from "../terminal/promptNav.js";
 import { redactSecrets } from "../utils/redact.js";
@@ -34,10 +35,10 @@ export function setFocusedPane(sessionId: string): void {
   focusedPane.set(sessionId);
 }
 
-/** The focused pane if it belongs to `tab`, else the tab's primary pane, else nothing. */
-export function targetSession(tab: { sessionId: string; splitSessionId?: string } | null, focusedId: string | null): string | null {
+/** The focused pane if it belongs to `tab`, else the tab's main pane, else nothing. */
+export function targetSession(tab: { panes: PaneNode } | null, focusedId: string | null): string | null {
   if (!tab) return null;
-  return focusedId && (focusedId === tab.sessionId || focusedId === tab.splitSessionId) ? focusedId : tab.sessionId;
+  return focusedId && findPane(tab.panes, focusedId) ? focusedId : mainPane(tab.panes).sessionId;
 }
 
 /** Gives the keyboard back to the terminal that had it, once a window over it closes. */

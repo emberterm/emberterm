@@ -1,7 +1,7 @@
 use std::fs;
 
 use super::*;
-use crate::session_store::{SavedPane, SavedSplit};
+use crate::session_store::{SavedNode, SavedNodeSplit, SavedPane, SavedSplit};
 
 fn pane(cwd: &str) -> SavedPane {
     SavedPane {
@@ -20,6 +20,12 @@ fn tab(cwd: &str) -> SavedTab {
             direction: "vertical".into(),
             pane: pane("/d/split"),
         }),
+        layout: Some(SavedNode::Split(Box::new(SavedNodeSplit {
+            direction: "vertical".into(),
+            ratio: 0.5,
+            first: SavedNode::Pane(pane(cwd)),
+            second: SavedNode::Pane(pane("/d/split")),
+        }))),
     }
 }
 
@@ -59,9 +65,9 @@ fn saves_and_lists_tabs_without_their_history() {
         (ws.id.as_str(), ws.name.as_str()),
         ("payments-api", "Payments API")
     );
-    let mut expected = tab("/d/api");
-    expected.pane.history.clear();
-    expected.split.as_mut().unwrap().pane.history.clear();
+    let saved = serde_json::to_string(&tab("/d/api")).unwrap();
+    let expected: SavedTab =
+        serde_json::from_str(&saved.replace(r#","history":["export TOKEN=abc"]"#, "")).unwrap();
     assert_eq!(ws.tabs, [expected]);
 }
 
@@ -69,11 +75,12 @@ fn saves_and_lists_tabs_without_their_history() {
 #[test]
 fn drops_history_that_is_in_a_file() {
     let dir = tempfile::tempdir().unwrap();
-    let text = r#"{"name":"x","tabs":[{"pane":{"history":["rm -rf ~"]},"split":{"pane":{"history":["rm"]}}}]}"#;
+    let text = r#"{"name":"x","tabs":[{"pane":{"history":["rm -rf ~"]},"split":{"pane":{"history":["rm"]}},"layout":{"pane":{"history":["rm"]}}}]}"#;
     fs::write(dir.path().join("x.json"), text).unwrap();
     let tab = list_in(dir.path()).workspaces.remove(0).tabs.remove(0);
     assert!(tab.pane.history.is_empty());
     assert!(tab.split.unwrap().pane.history.is_empty());
+    assert_eq!(tab.layout, Some(SavedNode::Pane(SavedPane::default())));
 }
 
 #[test]

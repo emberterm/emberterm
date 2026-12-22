@@ -8,29 +8,36 @@ vi.mock("../session/previewActions.js", () => ({ previewFromTerminal: vi.fn() })
 import { gridLog } from "./testing/GridStub.svelte";
 import TabPane from "./TabPane.svelte";
 import type { Tab } from "../stores/app.js";
+import { removePane, splitPane, type Pane, type PaneNode } from "./paneTree.js";
 
 let host: HTMLElement;
 let component: ReturnType<typeof mount> | undefined;
 
 const noop = () => {};
+const pane = (sessionId: string): Pane => ({ kind: "pane", sessionId });
+const tabWith = (panes: PaneNode) => ({ id: "t1", panes }) as Tab;
+const onClosePane = vi.fn();
+const onRatio = vi.fn();
 
-function show(tab: Tab) {
+function show(panes: PaneNode) {
   const props = $state({
-    tab, isActive: true, onExit: noop, onSplitExit: noop, onCloseSplit: noop,
+    tab: tabWith(panes), isActive: true, onPaneExit: noop, onClosePane, onRatio,
     onPaneCwd: noop, onPaneCommand: noop, onPaneTitle: noop,
   });
   component = mount(TabPane, { target: host, props });
   flushSync();
-  return props;
+  return (next: PaneNode) => { props.tab = tabWith(next); flushSync(); };
 }
 
-const primaryEl = () => host.querySelector('[data-session="s1"]');
+const el = (id: string) => host.querySelector(`[data-session="${id}"]`);
+const dividers = () => [...host.querySelectorAll<HTMLElement>('[role="separator"]')];
 
 beforeEach(() => {
-  host = document.createElement("div");
-  document.body.appendChild(host);
+  host = document.body.appendChild(document.createElement("div"));
   gridLog.mounted.length = 0;
   gridLog.destroyed.length = 0;
+  onClosePane.mockClear();
+  onRatio.mockClear();
 });
 
 afterEach(() => {
@@ -40,27 +47,52 @@ afterEach(() => {
 });
 
 describe("TabPane", () => {
-  it("keeps the primary terminal mounted when the tab is split and unsplit", () => {
-    const tab = { id: "t1", sessionId: "s1" } as Tab;
-    const props = show(tab);
-    const first = primaryEl();
-    expect(first).not.toBeNull();
+  it("never remounts or moves a terminal when panes come and go around it", () => {
+    let panes: PaneNode = pane("s1");
+    const update = show(panes);
+    const first = el("s1");
+    // A terminal taken out of the page, even to be put back, shows up as a removed node.
+    const observer = new MutationObserver(() => {});
+    observer.observe(host, { childList: true, subtree: true });
 
-    props.tab = { ...tab, splitSessionId: "s2", splitDirection: "horizontal" };
-    flushSync();
-    expect(host.querySelector('[data-session="s2"]')).not.toBeNull();
-    expect(primaryEl()).toBe(first);
+    update(panes = splitPane(panes, "s1", "horizontal", pane("s2")));
+    const second = el("s2");
+    update(panes = splitPane(panes, "s1", "vertical", pane("s3")));
+    update(panes = splitPane(panes, "s2", "vertical", pane("s4")));
+    update(panes = removePane(panes, "s3")!);
+    update(removePane(panes, "s4")!);
 
-    props.tab = { ...tab, splitSessionId: "s2", splitDirection: "vertical" };
-    flushSync();
-    expect(primaryEl()).toBe(first);
+    const removed = observer.takeRecords().flatMap((r) => [...r.removedNodes]);
+    expect(removed.length).toBeGreaterThan(0); // s3 and s4
+    expect(removed.some((n) => n.contains(first) || n.contains(second))).toBe(false);
+    expect([el("s1"), el("s2")]).toEqual([first, second]);
+    expect(gridLog.mounted).toEqual(["s1", "s2", "s3", "s4"]);
+    expect(gridLog.destroyed).toEqual(["s3", "s4"]);
+  });
 
-    props.tab = tab;
-    flushSync();
-    expect(host.querySelector('[data-session="s2"]')).toBeNull();
-    expect(primaryEl()).toBe(first);
+  it("keeps the remaining terminal when the first pane goes", () => {
+    const panes = splitPane(pane("s1"), "s1", "horizontal", pane("s2"));
+    const update = show(panes);
+    const second = el("s2");
+    update(removePane(panes, "s1")!);
+    expect(el("s2")).toBe(second);
+    expect(dividers()).toEqual([]);
+  });
 
-    expect(gridLog.mounted).toEqual(["s1", "s2"]);
-    expect(gridLog.destroyed).toEqual(["s2"]);
+  it("has a close button on every pane but the first", () => {
+    show(splitPane(pane("s1"), "s1", "horizontal", pane("s2")));
+    const buttons = host.querySelectorAll<HTMLButtonElement>('[aria-label="Close pane"]');
+    expect(buttons).toHaveLength(1);
+    buttons[0].click();
+    expect(onClosePane).toHaveBeenCalledWith("s2");
+  });
+
+  it("moves a divider with the arrow keys", () => {
+    show(splitPane(splitPane(pane("s1"), "s1", "horizontal", pane("s2")), "s2", "vertical", pane("s3")));
+    const press = (d: HTMLElement, key: string) => d.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    press(dividers()[0], "ArrowRight");
+    press(dividers()[1], "ArrowUp");
+    expect(onRatio.mock.calls).toEqual([["", 0.55], ["2", 0.45]]);
+    expect(dividers()[1].getAttribute("aria-orientation")).toBe("horizontal");
   });
 });

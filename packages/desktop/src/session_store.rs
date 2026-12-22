@@ -35,6 +35,27 @@ pub struct SavedTab {
     pub pane: SavedPane,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub split: Option<SavedSplit>,
+    /// Every pane of a split tab. `pane` and `split` repeat the first two for EmberTerm up to
+    /// 1.5.1, which ignores this field.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub layout: Option<SavedNode>,
+}
+
+/// `{"pane": ..}` or `{"split": ..}`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SavedNode {
+    Pane(SavedPane),
+    Split(Box<SavedNodeSplit>),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SavedNodeSplit {
+    pub direction: String,
+    /// Share of the space that `first` gets; the frontend keeps it within limits.
+    pub ratio: f64,
+    pub first: SavedNode,
+    pub second: SavedNode,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

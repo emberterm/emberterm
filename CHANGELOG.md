@@ -15,6 +15,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Changed
 
+- **Dividers stay where you put them:** the position of the divider between two panes is saved with the session, and a duplicated tab or a workspace keeps it. It used to go back to the middle. (#110)
 - **Bell sound** moved from Settings → Terminal to Settings → Notifications. (#106)
 - **New logo:** a glowing coal with the prompt cut through it, in the title bar, the welcome screen, Settings → About and the app icon. The title bar shows only the mark, which leaves more room for tabs.
 - **Ember Dark has its own look:** the default scheme is now a warm charcoal with an orange cursor. It used to be nearly the same as GitHub Dark, so pick GitHub Dark to get the old look back. (#116)

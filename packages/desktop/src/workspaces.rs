@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::fsutil::{load_user_file, write_atomic, StartupWarning};
-use crate::session_store::SavedTab;
+use crate::session_store::{SavedNode, SavedTab};
 
 const MAX_NAME_CHARS: usize = 64;
 const MAX_SLUG_LEN: usize = 48;
@@ -98,6 +98,19 @@ fn drop_history(tabs: &mut [SavedTab]) {
         tab.pane.history.clear();
         if let Some(split) = &mut tab.split {
             split.pane.history.clear();
+        }
+        if let Some(layout) = &mut tab.layout {
+            drop_node_history(layout);
+        }
+    }
+}
+
+fn drop_node_history(node: &mut SavedNode) {
+    match node {
+        SavedNode::Pane(pane) => pane.history.clear(),
+        SavedNode::Split(split) => {
+            drop_node_history(&mut split.first);
+            drop_node_history(&mut split.second);
         }
     }
 }

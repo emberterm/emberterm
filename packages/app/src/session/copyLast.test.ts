@@ -4,6 +4,7 @@ import { get } from "svelte/store";
 vi.mock("../ipc/client.js", () => ({ profileList: vi.fn(), sessionBusy: vi.fn() }));
 
 import { profileList, sessionBusy, type Profile } from "../ipc/client.js";
+import { splitPane } from "../terminal/paneTree.js";
 import { activeTab, activeTabId, addTab, setPaneCwd, setTabSplit, tabs, toasts } from "../stores/app.js";
 import { forgetPane, markPaneBusy } from "../stores/paneBusy.js";
 import {
@@ -64,7 +65,7 @@ describe("copiedMessage", () => {
 });
 
 describe("targetSession", () => {
-  const tab = { sessionId: "p", splitSessionId: "q" };
+  const tab = { panes: splitPane({ kind: "pane", sessionId: "p" }, "p", "horizontal", { kind: "pane", sessionId: "q" }) };
   it("uses the focused pane when it belongs to the tab", () => {
     expect(targetSession(tab, "q")).toBe("q");
     expect(targetSession(tab, "p")).toBe("p");
