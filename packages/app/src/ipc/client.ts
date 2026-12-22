@@ -190,3 +190,8 @@ export async function releasesFetch(): Promise<ReleaseNote[]> {
 export async function previewResolve(opts: { profileId?: string; cwd: string; raw: string }): Promise<string> {
   return invoke("preview_resolve", { profileId: opts.profileId ?? null, cwd: opts.cwd, raw: opts.raw });
 }
+
+/** Shows a desktop notification; clicking it (Windows) brings the window up and fires `notification:clicked`. */
+export function notificationShow(sessionId: string, title: string, body: string): Promise<void> {
+  return invoke<void>("notification_show", { sessionId, title, body });
+}

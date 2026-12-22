@@ -63,7 +63,7 @@ describe("buildItems", () => {
     const ids = items.map((i) => i.id);
     for (const id of [
       "theme", "import-theme", "font-family", "font-size", "line-height", "bold-in-bright", "cursor-shape", "cursor-blink", "window-padding",
-      "confirm-close", "scrollback", "preview-on-cat", "osc52-clipboard", "bell-sound", "updates",
+      "confirm-close", "scrollback", "preview-on-cat", "osc52-clipboard", "notify-on-request", "notify-on-finish", "notify-finish-seconds", "bell-sound", "updates",
     ]) expect(ids).toContain(id);
   });
 });

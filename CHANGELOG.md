@@ -6,10 +6,12 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- **Notifications:** a "needs you" badge marks a tab when a program in it asks for you (`OSC 9`, `OSC 777`, or the bell while a command runs) or when a command of 10 seconds or more ends. A visible pane you are not in gets a yellow ring, and a desktop notification shows while EmberTerm is in the background. Ctrl+Shift+A goes to the pane that asked last. Settings → Notifications turns each off. (#106)
 - **Six color schemes:** Blueprint, Amber CRT, Moss, Aubergine, Newsprint (light) and High Contrast, for 13 in total. High Contrast keeps every terminal color at 7:1 or more, except normal black. (#115)
 
 ### Changed
 
+- **Bell sound** moved from Settings → Terminal to Settings → Notifications. (#106)
 - **New logo:** a glowing coal with the prompt cut through it, in the title bar, the welcome screen, Settings → About and the app icon. The title bar shows only the mark, which leaves more room for tabs.
 - **Ember Dark has its own look:** the default scheme is now a warm charcoal with an orange cursor. It used to be nearly the same as GitHub Dark, so pick GitHub Dark to get the old look back. (#116)
 - **Settings, redesigned:** everything about looks (theme, font, cursor, padding) is on the Appearance page, theme cards show a small preview, and every setting is one row with its control on the right. The title and close button stay in place while a page scrolls. (#113)

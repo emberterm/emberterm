@@ -30,3 +30,8 @@ export function onConfigUpdated(cb: () => void): Promise<UnlistenFn> {
 export function onAppWarning(cb: (w: StartupWarning) => void): Promise<UnlistenFn> {
   return listen<StartupWarning>("app:warning", (e) => cb(e.payload));
 }
+
+/** The user clicked a desktop notification; the window is already in front. */
+export function onNotificationClicked(cb: (sessionId: string) => void): Promise<UnlistenFn> {
+  return listen<{ session_id: string }>("notification:clicked", (e) => cb(e.payload.session_id));
+}

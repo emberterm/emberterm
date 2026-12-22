@@ -4,6 +4,7 @@
   import { dropSide, dropIndex, type DropSide } from "./tabDrop.js";
   import ProfileMenu from "./ProfileMenu.svelte";
   import TabMenu from "./TabMenu.svelte";
+  import TabStatus from "./TabStatus.svelte";
   import type { Profile } from "../ipc/client.js";
 
   interface Props {
@@ -115,11 +116,6 @@
   function moveMenuTab(to: (i: number) => number) {
     if (menu && menuIdx >= 0) moveTab(menu.tabId, to(menuIdx));
   }
-
-  // Background tabs only: green pulse while output is flowing, blue once it has gone quiet
-  // but has not been looked at yet.
-  function showBusyDot(tab: Tab) { return tab.isBusy && !tab.isActive; }
-  function showUnreadDot(tab: Tab) { return tab.hasUnread && !tab.isActive; }
 </script>
 
 <div class="tab-strip">
@@ -174,12 +170,7 @@
         <span class="tab-title" title={tab.cwd ? `${tab.title} — ${tab.cwd}` : tab.title}>{labelOf(tab)}</span>
       {/if}
 
-      <!-- Status dot -->
-      {#if showBusyDot(tab)}
-        <span class="tab-dot busy-dot" aria-hidden="true"></span>
-      {:else if showUnreadDot(tab)}
-        <span class="tab-dot unread-dot" aria-hidden="true"></span>
-      {/if}
+      <TabStatus {tab} />
 
       <!-- Close button -->
       <span
@@ -272,6 +263,11 @@
       inset -1px 0 0 var(--border, #21262d);
   }
 
+  /* Room for the "needs you" badge beside a readable title. */
+  .tab:has(:global(.needs)) {
+    min-width: 170px;
+  }
+
   .tab.dragging {
     opacity: 0.45;
   }
@@ -328,28 +324,6 @@
     min-width: 40px;
     max-width: 160px;
     outline: none;
-  }
-
-  /* ── Status dots ──────────────────────────── */
-  .tab-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    flex-shrink: 0;
-  }
-
-  .unread-dot {
-    background: var(--blue, #58a6ff);
-  }
-
-  .busy-dot {
-    background: var(--green, #7ee787);
-    animation: busy-pulse 1.4s ease-in-out infinite;
-  }
-
-  @keyframes busy-pulse {
-    0%, 100% { opacity: 1; transform: scale(1); }
-    50% { opacity: 0.5; transform: scale(0.8); }
   }
 
   /* ── Close button ─────────────────────────── */

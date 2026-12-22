@@ -1,6 +1,6 @@
 // "Copy last command + output": the open panes, which one has focus, and the copy
 // itself (header, mask, clipboard, toast). Extraction and formatting live in terminal/lastOutput.ts.
-import { get } from "svelte/store";
+import { get, writable } from "svelte/store";
 import { profileList, sessionBusy } from "../ipc/client.js";
 import { activeTab, paneContext, pushToast } from "../stores/app.js";
 import { isPaneBusy } from "../stores/paneBusy.js";
@@ -13,7 +13,8 @@ export interface PaneCapture {
 }
 
 const panes = new Map<string, PaneCapture>();
-let focused: string | null = null;
+/** The pane the user last typed in. */
+export const focusedPane = writable<string | null>(null);
 
 export function registerPaneCapture(sessionId: string, pane: PaneCapture): void {
   panes.set(sessionId, pane);
@@ -21,12 +22,12 @@ export function registerPaneCapture(sessionId: string, pane: PaneCapture): void 
 
 export function forgetPaneCapture(sessionId: string): void {
   panes.delete(sessionId);
-  if (focused === sessionId) focused = null;
+  if (get(focusedPane) === sessionId) focusedPane.set(null);
 }
 
 /** The pane the user last typed in; a tab with a split has two, and the shortcut must pick the right one. */
 export function setFocusedPane(sessionId: string): void {
-  focused = sessionId;
+  focusedPane.set(sessionId);
 }
 
 /** The focused pane if it belongs to `tab`, else the tab's primary pane, else nothing. */
@@ -37,7 +38,11 @@ export function targetSession(tab: { sessionId: string; splitSessionId?: string 
 
 /** Gives the keyboard back to the terminal that had it, once a window over it closes. */
 export function focusCurrentPane(): void {
-  panes.get(targetSession(get(activeTab), focused) ?? "")?.focus();
+  panes.get(targetSession(get(activeTab), get(focusedPane)) ?? "")?.focus();
+}
+
+export function focusPane(sessionId: string): void {
+  panes.get(sessionId)?.focus();
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -88,7 +93,7 @@ export async function copyLastOutput(sessionId: string, opts: { raw: boolean }):
 }
 
 export async function copyFocusedPaneLastOutput(opts: { raw: boolean }): Promise<void> {
-  const id = targetSession(get(activeTab), focused);
+  const id = targetSession(get(activeTab), get(focusedPane));
   if (!id) {
     pushToast("Nothing to copy yet");
     return;
