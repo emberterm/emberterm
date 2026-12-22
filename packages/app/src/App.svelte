@@ -8,14 +8,13 @@
   import WelcomeScreen from "./welcome/WelcomeScreen.svelte";
   import { formatWarning } from "./utils/warnings.js";
   import { shortcutFor } from "./utils/shortcuts.js";
-  import { closeWindowWhenEmpty } from "./session/closeWindow.js";
+  import { closeTab, endPane, paneExited, sessionsOf } from "./session/closePanes.js";
   import { isPaneBusy } from "./stores/paneBusy.js";
-  import { sessionClose, sessionBusy, configIsFirstRun, configGet, profileList, startupWarnings, sessionLoad, sessionSave, type Profile, type Workspace } from "./ipc/client.js";
+  import { sessionBusy, configIsFirstRun, configGet, profileList, startupWarnings, sessionLoad, sessionSave, type Profile, type Workspace } from "./ipc/client.js";
   import { loadFontConfig } from "./theme/fontStore.js";
   import { loadTerminalConfig } from "./stores/terminalConfigStore.js";
   import { loadPadding } from "./theme/paddingStore.js";
   import { loadThemeConfig } from "./theme/store.js";
-  import { removeOutputSink } from "./terminal/outputSink.js";
   import ConfirmDialog from "./chrome/ConfirmDialog.svelte";
   import SaveWorkspace from "./workspace/SaveWorkspace.svelte";
   import DeleteWorkspace from "./workspace/DeleteWorkspace.svelte";
@@ -33,12 +32,13 @@
   import { copyFocusedPaneLastOutput, jumpPrompt } from "./session/copyLast.js";
   import { followAttention, jumpToAttention, showPane } from "./session/notify.js";
   import { toSnapshot, clampActiveTab, type SavedSession, type SavedTab, type SavedPane } from "./stores/sessionSnapshot.js";
+  import type { SplitDirection } from "./terminal/paneTree.js";
   import { startSavedTab, startSavedTabs, addStartedTab } from "./session/restore.js";
   import { onSessionExit, onProfilesUpdated, onConfigUpdated, onAppWarning, onNotificationClicked } from "./ipc/events.js";
   import {
     tabs, activeTab, activeCwd, activePaneIds, activeShell,
-    addTab, removeTab, activateTab, moveTab, setPaneCwd, setTabTitle,
-    setTabSplit, clearTabSplit, pushToast, paneContext,
+    addTab, activateTab, moveTab, setPaneCwd, setTabTitle,
+    setTabSplit, setPaneRatio, pushToast, paneContext,
   } from "./stores/app.js";
 
   let loading = $state(true);
@@ -175,7 +175,7 @@
   }
   async function closeActiveTab() {
     const tab = $tabs.find((t) => t.isActive);
-    if (tab) await askCloseTab(tab.id, tab.sessionId);
+    if (tab) await askCloseTab(tab.id);
   }
 
   /** Requested id, else the configured default, else the first profile (see pickProfile). */
@@ -209,7 +209,7 @@
     }
   }
 
-  async function splitTab(tabId: string, direction: "horizontal" | "vertical", profileId?: string) {
+  async function splitTab(tabId: string, direction: SplitDirection, profileId?: string) {
     try {
       const profile = resolveProfile(profileId);
       const sessionId = await spawnPane(profile?.id);
@@ -254,45 +254,22 @@
     return true;
   }
 
-  let pendingClose = $state<{ tabId: string; sessionId: string } | null>(null);
+  let pendingClose = $state<string | null>(null);
 
   /** A close the user asked for: confirm first if a program is still running in the tab. */
-  async function askCloseTab(tabId: string, sessionId: string) {
-    const tab = $tabs.find((t) => t.id === tabId);
-    const ids = [sessionId, ...(tab?.splitSessionId ? [tab.splitSessionId] : [])];
-    if (await shouldConfirmClose(ids, $terminalConfig.confirmCloseRunning, (id) => isPaneBusy(id, sessionBusy))) {
-      pendingClose = { tabId, sessionId };
+  async function askCloseTab(tabId: string) {
+    if (await shouldConfirmClose(sessionsOf(tabId), $terminalConfig.confirmCloseRunning, (id) => isPaneBusy(id, sessionBusy))) {
+      pendingClose = tabId;
     } else {
-      await closeTab(tabId, sessionId);
+      await closeTab(tabId);
     }
   }
 
-  async function closeTab(tabId: string, sessionId: string) {
-    const tab = $tabs.find((t) => t.id === tabId);
-    if (tab?.splitSessionId) {
-      await sessionClose(tab.splitSessionId).catch(() => {});
-      removeOutputSink(tab.splitSessionId);
-    }
-    await sessionClose(sessionId).catch(() => {});
-    removeOutputSink(sessionId);
-    removeTab(tabId);
-    if ($tabs.length === 0) await closeWindowWhenEmpty().catch(console.error);
-  }
-
-  async function splitActiveTab(direction: "horizontal" | "vertical", profileId?: string) {
+  async function splitActiveTab(direction: SplitDirection, profileId?: string) {
     const tab = $tabs.find((t) => t.isActive);
-    if (!tab || tab.splitSessionId) return;
+    if (!tab || tab.panes.kind === "split") return;
     await splitTab(tab.id, direction, profileId);
   }
-
-  async function closeSplitPane(tabId: string) {
-    const tab = $tabs.find((t) => t.id === tabId);
-    if (!tab?.splitSessionId) return;
-    await sessionClose(tab.splitSessionId).catch(() => {});
-    removeOutputSink(tab.splitSessionId);
-    clearTabSplit(tabId);
-  }
-
 </script>
 
 <svelte:window onkeydown={handleWindowKeydown} />
@@ -315,10 +292,10 @@
         <TabPane
           {tab}
           isActive={tab.isActive}
-          onExit={() => closeTab(tab.id, tab.sessionId)}
-          onSplitExit={() => closeSplitPane(tab.id)}
+          onPaneExit={paneExited}
           onResize={tab.isActive ? (c, r) => { termCols = c; termRows = r; } : undefined}
-          onCloseSplit={() => closeSplitPane(tab.id)}
+          onClosePane={endPane}
+          onRatio={(path, ratio) => setPaneRatio(tab.id, path, ratio)}
           onPaneCwd={setPaneCwd}
           onPaneCommand={handlePaneCommand}
           onPaneTitle={handlePaneTitle}
@@ -343,7 +320,7 @@
     message="A program is still running in it and will be stopped."
     confirmLabel="Close tab"
     onCancel={() => (pendingClose = null)}
-    onConfirm={() => { const p = pendingClose; pendingClose = null; if (p) closeTab(p.tabId, p.sessionId); }}
+    onConfirm={() => { const id = pendingClose; pendingClose = null; if (id) closeTab(id); }}
   />
 {/if}
 <Toasts />

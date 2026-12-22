@@ -1,30 +1,23 @@
 import { writable, derived, get } from "svelte/store";
-import { HISTORY_MAX, appendCommand, shouldRecord } from "../utils/history.js";
+import { appendCommand, shouldRecord } from "../utils/history.js";
 import { sshHostOf } from "../session/profiles.js";
 import { openPath, goBack, goForward, withSize, type PreviewState } from "../preview/previewState.js";
+import { findPane, listPanes, mainPane, patchPane, removePane, setRatio, splitPane, type Pane, type PaneNode, type SplitDirection } from "../terminal/paneTree.js";
+import { tabLabels } from "../utils/tabLabel.js";
 
 export interface Tab {
   id: string;
-  sessionId: string;
+  /** The main pane (the first) gives the tab its title and folder. */
+  panes: PaneNode;
   title: string;
   shell?: string;
-  profileId?: string;
   /** True once the user renamed the tab; shell titles no longer apply. */
   customTitle: boolean;
-  cwd?: string;
-  /** Last commands typed in the primary pane, newest last (saved with the session). */
-  history?: string[];
   isActive: boolean;
   /** Output arrived while this tab was in the background and has not been viewed yet. */
   hasUnread: boolean;
   /** Output arrived in the last BUSY_MS (background tabs only). */
   isBusy: boolean;
-  // Split-pane state — present only when the tab is split.
-  splitSessionId?: string;
-  splitDirection?: "horizontal" | "vertical";
-  splitProfileId?: string;
-  splitCwd?: string;
-  splitHistory?: string[];
   /** The Markdown preview panel of this tab; not saved with the session. */
   preview?: PreviewState;
 }
@@ -39,18 +32,24 @@ export const activeTab = derived(
 
 export const activeCwd = derived(
   activeTab,
-  ($tab) => $tab?.cwd ?? "",
+  ($tab) => ($tab && mainPane($tab.panes).cwd) ?? "",
 );
 
 // Session ids of the active tab's panes as "a|b": a string, so subscribers re-run only when it changes.
 export const activePaneIds = derived(
   activeTab,
-  ($tab) => [$tab?.sessionId, $tab?.splitSessionId].filter(Boolean).join("|"),
+  ($tab) => ($tab ? listPanes($tab.panes).map((p) => p.sessionId).join("|") : ""),
 );
 
 export const activeShell = derived(
   activeTab,
   ($tab) => $tab?.shell ?? "",
+);
+
+// The text of each tab in the strip, by tab id.
+export const tabNames = derived(
+  tabs,
+  ($tabs) => tabLabels($tabs.map((t) => ({ id: t.id, title: t.title, customTitle: t.customTitle, cwd: mainPane(t.panes).cwd }))),
 );
 
 let tabCounter = 0;
@@ -61,7 +60,7 @@ export function addTab(sessionId: string, title: string, shell?: string, profile
     const updated = ts.map((t) => ({ ...t, isActive: false }));
     return [
       ...updated,
-      { id, sessionId, title, shell, profileId, customTitle: false, isActive: true, hasUnread: false, isBusy: false },
+      { id, panes: { kind: "pane", sessionId, profileId }, title, shell, customTitle: false, isActive: true, hasUnread: false, isBusy: false },
     ];
   });
   activeTabId.set(id);
@@ -85,13 +84,15 @@ function patchTab(tabId: string, patch: Partial<Pick<Tab, "isBusy" | "hasUnread"
   });
 }
 
+const tabOf = (sessionId: string) => get(tabs).find((t) => findPane(t.panes, sessionId));
+
 /**
  * PTY output reached `sessionId`. For a background tab: show it as busy until the output
  * goes quiet, and (unless it is the shell's startup banner) flag it unread until viewed.
  * A stream of chunks touches the store only on the first one.
  */
 export function noteOutput(sessionId: string, countsAsUnread: boolean) {
-  const owner = get(tabs).find((t) => t.sessionId === sessionId || t.splitSessionId === sessionId);
+  const owner = tabOf(sessionId);
   if (!owner || owner.isActive) return;
   patchTab(owner.id, countsAsUnread ? { isBusy: true, hasUnread: true } : { isBusy: true });
   clearTimeout(busyTimers.get(owner.id));
@@ -129,18 +130,25 @@ function updateTabsIfChanged(fn: (ts: Tab[]) => Tab[] | null) {
   if (next) tabs.set(next);
 }
 
-/** OSC 7 from either pane of a tab. A folder on an SSH host is not kept: git and restore would look for it here. */
-export function setPaneCwd(sessionId: string, cwd: string) {
+/** Applies `fn` to the panes of the tabs it changes; null from `fn` leaves a tab alone. */
+function updatePanes(fn: (t: Tab) => PaneNode | null) {
   updateTabsIfChanged((ts) => {
     let changed = false;
     const next = ts.map((t) => {
-      if (sshHostOf(t.sessionId === sessionId ? t.profileId : t.splitProfileId) !== null) return t;
-      if (t.sessionId === sessionId && t.cwd !== cwd) { changed = true; return { ...t, cwd }; }
-      if (t.splitSessionId === sessionId && t.splitCwd !== cwd) { changed = true; return { ...t, splitCwd: cwd }; }
-      return t;
+      const panes = fn(t);
+      if (!panes || panes === t.panes) return t;
+      changed = true;
+      return { ...t, panes };
     });
     return changed ? next : null;
   });
+}
+
+const updatePane = (sessionId: string, fn: (p: Pane) => Pane) => updatePanes((t) => patchPane(t.panes, sessionId, fn));
+
+/** OSC 7 from a pane. A folder on an SSH host is not kept: git and restore would look for it here. */
+export function setPaneCwd(sessionId: string, cwd: string) {
+  updatePane(sessionId, (p) => (p.cwd === cwd || sshHostOf(p.profileId) !== null ? p : { ...p, cwd }));
 }
 
 // Shells re-send the title on every prompt; an unchanged title must not touch the store.
@@ -148,7 +156,7 @@ export function setTabTitle(sessionId: string, title: string) {
   updateTabsIfChanged((ts) => {
     let changed = false;
     const next = ts.map((t) => {
-      if (t.sessionId !== sessionId || t.customTitle || t.title === title) return t;
+      if (mainPane(t.panes).sessionId !== sessionId || t.customTitle || t.title === title) return t;
       changed = true;
       return { ...t, title };
     });
@@ -166,20 +174,26 @@ export function restoreCustomTitle(tabId: string, title: string) {
   renameTab(tabId, title);
 }
 
-// ── Split pane helpers ────────────────────────────────────────────────────────
+// ── Panes ─────────────────────────────────────────────────────────────────────
 
-/** Record the secondary session on a split tab. */
-export function setTabSplit(
-  tabId: string,
-  splitSessionId: string,
-  direction: "horizontal" | "vertical",
-  splitProfileId?: string,
-) {
-  tabs.update((ts) =>
-    ts.map((t) =>
-      t.id === tabId ? { ...t, splitSessionId, splitDirection: direction, splitProfileId } : t,
-    ),
-  );
+/** Splits a tab's main pane; the new session goes beside or below it. */
+export function setTabSplit(tabId: string, sessionId: string, direction: SplitDirection, profileId?: string) {
+  updatePanes((t) => (t.id === tabId ? splitPane(t.panes, mainPane(t.panes).sessionId, direction, { kind: "pane", sessionId, profileId }) : null));
+}
+
+/** Puts a restored tab's panes in place, with their history, or the next autosave would drop them. */
+export function setTabPanes(tabId: string, panes: PaneNode) {
+  updatePanes((t) => (t.id === tabId ? panes : null));
+}
+
+/** Drops a pane whose session the caller has closed. A tab's only pane goes with `removeTab`. */
+export function closePane(sessionId: string) {
+  updatePanes((t) => removePane(t.panes, sessionId));
+}
+
+/** Moves the divider of the split at `path` (see `setRatio`). */
+export function setPaneRatio(tabId: string, path: string, ratio: number) {
+  updatePanes((t) => (t.id === tabId ? setRatio(t.panes, path, ratio) : null));
 }
 
 /** Move a tab to a new position in the tab strip by reordering around a target tab. */
@@ -197,47 +211,11 @@ export function moveTab(tabId: string, toIndex: number) {
   });
 }
 
-/** A command reported by either pane of a tab (OSC 133;E); filtered, capped and de-duplicated. */
+/** A command reported by a pane (OSC 133;E); filtered, capped and de-duplicated. */
 export function pushPaneCommand(sessionId: string, cmd: string) {
   if (!shouldRecord(cmd)) return;
-  updateTabsIfChanged((ts) => {
-    let changed = false;
-    const next = ts.map((t) => {
-      // A repeat of the pane's last command is the only case appendCommand leaves unchanged.
-      if (t.sessionId === sessionId && t.history?.at(-1) !== cmd) {
-        changed = true;
-        return { ...t, history: appendCommand(t.history ?? [], cmd) };
-      }
-      if (t.splitSessionId === sessionId && t.splitHistory?.at(-1) !== cmd) {
-        changed = true;
-        return { ...t, splitHistory: appendCommand(t.splitHistory ?? [], cmd) };
-      }
-      return t;
-    });
-    return changed ? next : null;
-  });
-}
-
-/** Puts a restored tab's saved commands back in the store so the next autosave keeps them. */
-export function restoreTabHistory(tabId: string, history?: string[], splitHistory?: string[]) {
-  tabs.update((ts) =>
-    ts.map((t) =>
-      t.id === tabId
-        ? { ...t, history: history?.slice(-HISTORY_MAX), splitHistory: splitHistory?.slice(-HISTORY_MAX) }
-        : t,
-    ),
-  );
-}
-
-/** Remove the split — the secondary session has already been closed by the caller. */
-export function clearTabSplit(tabId: string) {
-  tabs.update((ts) =>
-    ts.map((t) =>
-      t.id === tabId
-        ? { ...t, splitSessionId: undefined, splitDirection: undefined, splitProfileId: undefined, splitCwd: undefined, splitHistory: undefined }
-        : t,
-    ),
-  );
+  // A repeat of the pane's last command is the only case appendCommand leaves unchanged.
+  updatePane(sessionId, (p) => (p.history?.at(-1) === cmd ? p : { ...p, history: appendCommand(p.history ?? [], cmd) }));
 }
 
 // ── Markdown preview ──────────────────────────────────────────────────────────
@@ -264,13 +242,11 @@ export const previewForward = (tabId: string) => patchPreview(tabId, (p) => (p ?
 export const setPreviewSize = (tabId: string, size: number) =>
   patchPreview(tabId, (p) => (p && p.size !== size ? withSize(p, size) : p));
 
-/** The tab, profile and folder behind a pane's session id (primary or split); null if unknown. */
+/** The tab, profile and folder behind a pane's session id; null if unknown. */
 export function paneContext(sessionId: string): { tabId: string; profileId?: string; cwd?: string } | null {
-  const t = get(tabs).find((x) => x.sessionId === sessionId || x.splitSessionId === sessionId);
-  if (!t) return null;
-  return t.sessionId === sessionId
-    ? { tabId: t.id, profileId: t.profileId, cwd: t.cwd }
-    : { tabId: t.id, profileId: t.splitProfileId, cwd: t.splitCwd };
+  const t = tabOf(sessionId);
+  const p = t && findPane(t.panes, sessionId);
+  return p ? { tabId: t.id, profileId: p.profileId, cwd: p.cwd } : null;
 }
 
 // ── Toasts ────────────────────────────────────────────────────────────────────

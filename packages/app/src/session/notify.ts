@@ -2,13 +2,13 @@
 // badge otherwise, and a desktop notification as well while the window is in the background.
 import { get } from "svelte/store";
 import { notificationShow, sessionBusy } from "../ipc/client.js";
-import { activateTab, activeTab, paneContext, pushToast, tabs } from "../stores/app.js";
+import { activateTab, activeTab, paneContext, pushToast, tabNames, tabs } from "../stores/app.js";
 import { clearAttention, keepAttention, latestAttention, markSeen, raiseAttention } from "../stores/attention.js";
 import { onCommandDone } from "../stores/commandDone.js";
 import { isPaneBusy } from "../stores/paneBusy.js";
 import { terminalConfig } from "../stores/terminalConfigStore.js";
 import { cleanNotifyText, finishedText } from "../utils/notifyText.js";
-import { tabLabels } from "../utils/tabLabel.js";
+import { listPanes } from "../terminal/paneTree.js";
 import { focusPane, focusedPane, targetSession } from "./copyLast.js";
 
 const DESKTOP_GAP_MS = 5000;
@@ -35,7 +35,7 @@ function notifyPane(sessionId: string, text: string) {
   if (!ctx || sessionId === paneInUse()) return;
   raiseAttention(sessionId, document.hasFocus() && ctx.tabId === get(activeTab)?.id);
   if (document.hasFocus() || !due(lastDesktop, sessionId, DESKTOP_GAP_MS)) return;
-  const name = cleanNotifyText(tabLabels(get(tabs)).get(ctx.tabId) ?? "");
+  const name = cleanNotifyText(get(tabNames).get(ctx.tabId) ?? "");
   notificationShow(sessionId, `EmberTerm · ${name}`, text).catch((e) => console.error("notification failed", e));
 }
 
@@ -73,12 +73,12 @@ export function followAttention(): () => void {
   const settle = () => {
     queued = false;
     const list = get(tabs);
-    const open = new Set(list.flatMap((t) => [t.sessionId, t.splitSessionId ?? ""]));
+    const open = new Set(list.flatMap((t) => listPanes(t.panes).map((p) => p.sessionId)));
     keepAttention(open);
     for (const last of [lastDesktop, lastBellCheck]) for (const id of last.keys()) if (!open.has(id)) last.delete(id);
     if (!document.hasFocus()) return;
     const shown = get(activeTab);
-    if (shown) markSeen([shown.sessionId, shown.splitSessionId ?? ""]);
+    if (shown) markSeen(listPanes(shown.panes).map((p) => p.sessionId));
     const current = paneInUse();
     if (current) clearAttention(current);
   };

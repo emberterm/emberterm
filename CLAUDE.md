@@ -21,7 +21,7 @@ The project is a **pnpm + Cargo workspace**:
 |---|---|---|
 | `emberterm` (Rust) | `packages/desktop/` | Tauri 2 Rust backend (PTY, shell hooks, config/profile/session files, IPC) |
 | `@emberterm/app` | `packages/app/` | Svelte 5 webview frontend |
-| `@emberterm/ui` | `packages/ui/` | Shared Svelte component library (Btn, Badge, Kbd, SplitContainer) |
+| `@emberterm/ui` | `packages/ui/` | Shared Svelte component library (Btn, Badge, Kbd) |
 
 `scripts/version.mjs` keeps one version across Cargo.toml and the package.json files.
 
@@ -64,7 +64,7 @@ packages/app/src/
   App.svelte             ← root: startup, tab lifecycle, restore, autosave, shortcuts, close confirmation
   ipc/client.ts, events.ts   ← typed invoke() / listen() wrappers
   stores/
-    app.ts               ← tabs, activeCwd, toasts, split/rename updaters
+    app.ts               ← tabs (each with its panes as a tree), activeCwd, tabNames, toasts, pane/rename updaters
     update.ts            ← the one updater instance (state outlives the Settings panel, so a download survives closing it)
     sessionSnapshot.ts   ← tabs → SavedSession (session.json shape)
     terminalConfigStore.ts
@@ -82,6 +82,7 @@ packages/app/src/
     sshPane.ts           ← panes that run ssh: "Press Enter to connect" after a restore or a lost connection (exit 255, or -1 on Windows), one id over several connections
     restore.ts           ← restore: starts every saved pane at once, then adds the tabs in saved order (split, title, history)
     confirmClose.ts      ← whether closing a tab needs a confirmation
+    closePanes.ts        ← closes a tab, or one pane; a shell that exits takes its tab along only if it is the main pane
     closeWindow.ts       ← quit after the last tab closes
     duplicateTab.ts      ← where a duplicated tab goes (right after its source)
     nonces.ts            ← per-session secret that authenticates OSC 133;E command marks
@@ -91,7 +92,10 @@ packages/app/src/
     copyLast.ts          ← "Copy last command + output": pane registry, focused pane (focusCurrentPane gives it the keyboard back), header, masking, clipboard, toast; jumpPrompt for the prompt shortcuts
   terminal/
     Grid.svelte          ← xterm.js Terminal per session; OSC 7/133/52, title, bell, find, context menu
-    TabPane.svelte       ← one tab: one Grid or a split of two
+    TabPane.svelte       ← one tab: its Grids in one flat list, placed by rectangle, with the dividers and the preview column
+    PaneDivider.svelte   ← the bar between two panes: drag or arrow keys
+    paneTree.ts          ← pure: a tab's panes as a tree (Pane | Split): list, find, split, remove, patch, move a divider
+    paneLayout.ts        ← pure: that tree → a CSS rectangle per pane and divider, and the pointer → ratio of a drag
     FindBar.svelte, TermMenu.svelte   ← scrollback search, right-click menu
     termKeys.ts          ← copy / paste / find key chords
     outputSink.ts        ← per-session byte sink (buffers until Grid attaches)
@@ -135,7 +139,7 @@ packages/app/src/
                            links.ts, images.ts, slug.ts, highlight.ts (highlight.js subset), poller.ts (live reload), catCommand.ts, previewState.ts, layout.ts, format.ts, errors.ts
   theme/                 ← tokens.ts, vscode-import.ts, contrast.ts (black or white text on the accent: --accent-fg), store.ts, font/padding/theme config, themes/ (13 built-in)
 
-packages/ui/src/lib/     ← Btn, Badge, Kbd, SplitContainer (barrel: index.ts)
+packages/ui/src/lib/     ← Btn, Badge, Kbd (barrel: index.ts)
 ```
 
 ### Data Flow
@@ -300,6 +304,8 @@ Folder, busy state, title, bell and clipboard come from xterm.js handlers (`util
 - A user-editable file that fails to parse is moved aside (`*.broken-<ts>`) at startup and reported as a toast; while the app runs it is left alone and saves are refused
 - Svelte reactivity trap: props that resolve through the `$tabs` store re-run any effect that reads them; read them with `untrack` or through a `$derived`
 - xterm swallows Tab and Ctrl+V; terminal-scoped keys are handled in `Grid.svelte`'s custom key handler, window-level ones in `utils/shortcuts.ts`
+- `Tab.panes` (`terminal/paneTree.ts`) is the only place a tab's panes live, with the profile, folder and history of each. The first one is the main pane: it gives the tab its title and folder. Render panes only as the flat list in `TabPane.svelte`, keyed by session id: nesting containers after the tree would remount a terminal when the tree around it changes
+- A split tab is saved twice in `session.json`: `layout` is the whole tree with the divider positions, and `pane` / `split` are its first two panes, so EmberTerm up to 1.5.1 can still open the file. Loading prefers `layout`. Whatever is stripped from a saved pane (command history in a workspace) must be stripped from both
 - The Markdown preview is a column next to a stable `.terminals` wrapper in `TabPane.svelte`: the terminals must never remount (they would lose their scrollback) when it opens or closes. Its state (`Tab.preview`) is not saved in `session.json`
 - Markdown from a file is untrusted: it only becomes DOM through `renderMarkdown` (DOMPurify, returns a fragment, no `{@html}`), remote images are replaced by a note, and the CSP is unchanged. Terminal output can forge paths and folders, so `preview.rs` and `preview_path.rs` never read a network path (SMB auth leaks the NTLM hash) except `\\wsl.localhost\`
 - An update never installs or restarts without the user's second click (Install on the card): `createUpdater.check()` stops at `available`, and only `install()` downloads. The in-between notes come from `releases_fetch` after the card shows, and a failure there must never block installing

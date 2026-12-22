@@ -1,6 +1,7 @@
 <script lang="ts">
   import { attention } from "../stores/attention.js";
   import type { Tab } from "../stores/app.js";
+  import { listPanes } from "../terminal/paneTree.js";
 
   interface Props {
     tab: Tab;
@@ -8,7 +9,7 @@
 
   let { tab }: Props = $props();
 
-  const asks = $derived([tab.sessionId, tab.splitSessionId].some((id) => id && $attention.get(id)?.seen === false));
+  const asks = $derived(listPanes(tab.panes).some((p) => $attention.get(p.sessionId)?.seen === false));
 </script>
 
 <!-- Background tabs only, the most important first: a pane asks for you, output is flowing (green pulse),

@@ -1,47 +1,50 @@
 <script lang="ts">
   import Grid from "./Grid.svelte";
-  import { SplitContainer } from "@emberterm/ui";
+  import PaneDivider from "./PaneDivider.svelte";
+  import { layoutPanes, rectStyle } from "./paneLayout.js";
   import { previewFromTerminal } from "../session/previewActions.js";
   import type { Tab } from "../stores/app.js";
 
   interface Props {
     tab: Tab;
     isActive: boolean;
-    onExit: () => void;
-    onSplitExit: () => void;
+    onPaneExit: (sessionId: string) => void;
+    /** Size of the main pane. */
     onResize?: (cols: number, rows: number) => void;
-    onCloseSplit: () => void;
+    onClosePane: (sessionId: string) => void;
+    /** A divider moved; `path` is the split it belongs to (see `setRatio`). */
+    onRatio: (path: string, ratio: number) => void;
     onPaneCwd: (sessionId: string, cwd: string) => void;
     onPaneCommand: (sessionId: string, cmd: string) => void;
     onPaneTitle: (sessionId: string, title: string) => void;
   }
 
-  let { tab, isActive, onExit, onSplitExit, onResize, onCloseSplit, onPaneCwd, onPaneCommand, onPaneTitle }: Props = $props();
+  let { tab, isActive, onPaneExit, onResize, onClosePane, onRatio, onPaneCwd, onPaneCommand, onPaneTitle }: Props = $props();
 
-  let splitRatio = $state(0.5);
+  const layout = $derived(layoutPanes(tab.panes));
+  let terminalsEl: HTMLDivElement | undefined = $state();
   let paneEl: HTMLDivElement | undefined = $state();
   /** Share of the tab the preview panel takes (kept in memory only). */
   let previewRatio = $state(0.4);
 </script>
 
-{#snippet secondary()}
-  <Grid sessionId={tab.splitSessionId!} active={isActive} onExit={onSplitExit}
-        onCwd={(c) => onPaneCwd(tab.splitSessionId!, c)} onCommand={(c) => onPaneCommand(tab.splitSessionId!, c)} onTitle={(t) => onPaneTitle(tab.splitSessionId!, t)}
-        onPreview={(raw) => previewFromTerminal(tab.splitSessionId!, raw)} />
-{/snippet}
-
 <div class="tab-pane" class:hidden={!isActive} bind:this={paneEl}>
   <!-- One stable wrapper: the terminals must not remount (and lose their scrollback) when the preview opens or closes. -->
-  <div class="terminals">
-    <!-- Always a SplitContainer, so the primary Grid keeps its place (and its scrollback) when a split opens or closes. -->
-    <SplitContainer direction={tab.splitDirection ?? "horizontal"} bind:ratio={splitRatio} onClose={onCloseSplit}
-                    secondary={tab.splitSessionId ? secondary : undefined}>
-      {#snippet primary()}
-        <Grid sessionId={tab.sessionId} active={isActive} {onExit} {onResize}
-              onCwd={(c) => onPaneCwd(tab.sessionId, c)} onCommand={(c) => onPaneCommand(tab.sessionId, c)} onTitle={(t) => onPaneTitle(tab.sessionId, t)}
-              onPreview={(raw) => previewFromTerminal(tab.sessionId, raw)} />
-      {/snippet}
-    </SplitContainer>
+  <div class="terminals" bind:this={terminalsEl}>
+    <!-- One flat list, placed by rectangle: nested containers would remount a terminal whenever the tree around it changes. -->
+    {#each layout.panes as { pane: { sessionId }, rect }, i (sessionId)}
+      <div class="pane" style={rectStyle(rect)}>
+        <Grid {sessionId} active={isActive} onExit={() => onPaneExit(sessionId)} onResize={i === 0 ? onResize : undefined}
+              onCwd={(c) => onPaneCwd(sessionId, c)} onCommand={(c) => onPaneCommand(sessionId, c)} onTitle={(t) => onPaneTitle(sessionId, t)}
+              onPreview={(raw) => previewFromTerminal(sessionId, raw)} />
+        {#if i > 0}
+          <button class="pane-close" onclick={() => onClosePane(sessionId)} aria-label="Close pane" title="Close pane">✕</button>
+        {/if}
+      </div>
+    {/each}
+    {#each layout.dividers as divider (divider.path)}
+      <PaneDivider {divider} container={terminalsEl} onRatio={(ratio) => onRatio(divider.path, ratio)} />
+    {/each}
   </div>
   {#if tab.preview}
     <!-- Loaded on first use, so the preview code is not part of the startup bundle. -->
@@ -64,9 +67,29 @@
     min-width: 0;
     min-height: 0;
     position: relative;
-    display: flex;
-    flex-direction: column;
+    overflow: hidden;
   }
+
+  .pane { position: absolute; overflow: hidden; }
+
+  .pane-close {
+    position: absolute;
+    top: 4px;
+    right: 6px;
+    z-index: 10;
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    color: var(--fg-muted);
+    font-size: 10px;
+    line-height: 1;
+    padding: 2px 5px;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+
+  .pane:hover .pane-close { opacity: 1; }
 
   /* visibility:hidden keeps the element in layout (correct dimensions, no WebGL
      context loss) while hiding it from the user. display:none was causing

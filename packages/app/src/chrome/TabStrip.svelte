@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { tabs, activateTab, renameTab, moveTab, type Tab } from "../stores/app.js";
-  import { tabLabels } from "../utils/tabLabel.js";
+  import { tabs, tabNames, activateTab, renameTab, moveTab, type Tab } from "../stores/app.js";
+  import { mainPane } from "../terminal/paneTree.js";
   import { dropSide, dropIndex, type DropSide } from "./tabDrop.js";
   import ProfileMenu from "./ProfileMenu.svelte";
   import TabMenu from "./TabMenu.svelte";
@@ -9,7 +9,7 @@
 
   interface Props {
     onNewTab: (profileId?: string) => void;
-    onCloseTab: (tabId: string, sessionId: string) => void;
+    onCloseTab: (tabId: string) => void;
     onDuplicateTab: (tabId: string) => void;
     onShowHosts: () => void;
     profiles?: Profile[];
@@ -19,8 +19,12 @@
   let { onNewTab, onCloseTab, onDuplicateTab, onShowHosts, profiles = [], defaultProfileId = "" }: Props = $props();
 
   // Display text per tab (last folder, or the program's / user's title).
-  const labels = $derived(tabLabels($tabs));
-  const labelOf = (tab: Tab) => labels.get(tab.id) ?? tab.title;
+  const labelOf = (tab: Tab) => $tabNames.get(tab.id) ?? tab.title;
+
+  function tooltip(tab: Tab): string {
+    const { cwd } = mainPane(tab.panes);
+    return cwd ? `${tab.title} — ${cwd}` : tab.title;
+  }
 
   // Inline rename state
   let renamingTabId = $state<string | null>(null);
@@ -76,7 +80,7 @@
   function handleCloseKeydown(e: KeyboardEvent, tab: Tab) {
     if (e.key === "Enter") {
       e.stopPropagation();
-      onCloseTab(tab.id, tab.sessionId);
+      onCloseTab(tab.id);
     }
   }
 
@@ -134,7 +138,7 @@
       draggable="true"
       onclick={() => activateTab(tab.id)}
       onkeydown={(e) => handleTabKeydown(e, tab)}
-      onmousedown={(e) => e.button === 1 && onCloseTab(tab.id, tab.sessionId)}
+      onmousedown={(e) => e.button === 1 && onCloseTab(tab.id)}
       ondblclick={(e) => startRename(tab, e)}
       ondragstart={(e) => onDragStart(e, tab.id)}
       ondragover={(e) => onDragOver(e, tab.id)}
@@ -168,7 +172,7 @@
           autofocus
         />
       {:else}
-        <span class="tab-title" title={tab.cwd ? `${tab.title} — ${tab.cwd}` : tab.title}>{labelOf(tab)}</span>
+        <span class="tab-title" title={tooltip(tab)}>{labelOf(tab)}</span>
       {/if}
 
       <TabStatus {tab} />
@@ -179,7 +183,7 @@
         role="button"
         tabindex="0"
         aria-label="Close tab"
-        onclick={(e) => { e.stopPropagation(); onCloseTab(tab.id, tab.sessionId); }}
+        onclick={(e) => { e.stopPropagation(); onCloseTab(tab.id); }}
         onkeydown={(e) => handleCloseKeydown(e, tab)}
       >
         <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true">

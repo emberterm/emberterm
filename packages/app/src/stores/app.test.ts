@@ -12,11 +12,12 @@ import {
   setTabTitle,
   setPaneCwd,
   pushPaneCommand,
-  restoreTabHistory,
+  setTabPanes,
   restoreCustomTitle,
   renameTab,
   setTabSplit,
-  clearTabSplit,
+  closePane,
+  setPaneRatio,
   moveTab,
   activeTab,
   activeCwd,
@@ -27,6 +28,7 @@ import {
   setPreviewSize,
   paneContext,
 } from "./app.js";
+import { findPane, listPanes, mainPane } from "../terminal/paneTree.js";
 
 beforeEach(() => {
   tabs.set([]);
@@ -42,7 +44,7 @@ describe("tabs", () => {
     expect(ts[0].id).toBe(id);
     expect(ts[0].isActive).toBe(true);
     expect(ts[0].title).toBe("Shell");
-    expect(ts[0].sessionId).toBe("s1");
+    expect(mainPane(ts[0].panes).sessionId).toBe("s1");
   });
 
   it("second addTab deactivates the first", () => {
@@ -59,7 +61,7 @@ describe("tabs", () => {
     activateTab(id1);
     const ts = get(tabs);
     expect(ts.find((t) => t.id === id1)?.isActive).toBe(true);
-    expect(ts.find((t) => t.sessionId === "s2")?.isActive).toBe(false);
+    expect(ts.find((t) => t.id !== id1)?.isActive).toBe(false);
   });
 
   it("removeTab removes and activates neighbour", () => {
@@ -80,7 +82,7 @@ describe("tabs", () => {
   it("setPaneCwd updates cwd", () => {
     addTab("s1", "Shell");
     setPaneCwd("s1", "/home/user");
-    expect(get(tabs)[0].cwd).toBe("/home/user");
+    expect(mainPane(get(tabs)[0].panes).cwd).toBe("/home/user");
   });
 
   it("renameTab updates title by tabId", () => {
@@ -120,17 +122,27 @@ describe("split pane", () => {
     const tabId = addTab("s1", "Shell");
     setTabSplit(tabId, "s2", "horizontal");
     const t = get(tabs).find((t) => t.id === tabId)!;
-    expect(t.splitSessionId).toBe("s2");
-    expect(t.splitDirection).toBe("horizontal");
+    expect(t.panes).toMatchObject({ kind: "split", direction: "horizontal", first: { sessionId: "s1" }, second: { sessionId: "s2" } });
   });
 
-  it("clearTabSplit removes split state", () => {
+  it("closePane leaves the other pane", () => {
     const tabId = addTab("s1", "Shell");
     setTabSplit(tabId, "s2", "vertical");
-    clearTabSplit(tabId);
-    const t = get(tabs).find((t) => t.id === tabId)!;
-    expect(t.splitSessionId).toBeUndefined();
-    expect(t.splitDirection).toBeUndefined();
+    closePane("s2");
+    expect(get(tabs)[0].panes).toEqual({ kind: "pane", sessionId: "s1" });
+  });
+
+  it("closePane leaves a tab's only pane to removeTab", () => {
+    addTab("s1", "Shell");
+    closePane("s1");
+    expect(get(tabs)).toHaveLength(1);
+  });
+
+  it("setPaneRatio moves the divider", () => {
+    const tabId = addTab("s1", "Shell");
+    setTabSplit(tabId, "s2", "vertical");
+    setPaneRatio(tabId, "", 0.3);
+    expect(get(tabs)[0].panes).toMatchObject({ ratio: 0.3 });
   });
 
   it("other tabs are unaffected by setTabSplit", () => {
@@ -138,7 +150,7 @@ describe("split pane", () => {
     const t2 = addTab("s2", "Tab 2");
     setTabSplit(t1, "s3", "horizontal");
     const tab2 = get(tabs).find((t) => t.id === t2)!;
-    expect(tab2.splitSessionId).toBeUndefined();
+    expect(listPanes(tab2.panes)).toHaveLength(1);
   });
 });
 
@@ -214,10 +226,7 @@ describe("pane cwd and custom titles", () => {
     setPaneCwd("s1", "/d/a");
     setPaneCwd("s2", "/home/b");
     const t = get(tabs).find((x) => x.id === id)!;
-    expect(t.cwd).toBe("/d/a");
-    expect(t.splitCwd).toBe("/home/b");
-    expect(t.profileId).toBe("git-bash");
-    expect(t.splitProfileId).toBe("wsl");
+    expect(listPanes(t.panes)).toMatchObject([{ cwd: "/d/a", profileId: "git-bash" }, { cwd: "/home/b", profileId: "wsl" }]);
   });
 
   it("shell titles do not override a renamed tab", () => {
@@ -235,16 +244,6 @@ describe("pane cwd and custom titles", () => {
     const t = get(tabs).find((x) => x.id === id)!;
     expect(t.title).toBe("work");
     expect(t.customTitle).toBe(true);
-  });
-
-  it("clearTabSplit forgets split profile and cwd", () => {
-    const id = addTab("s4", "bash");
-    setTabSplit(id, "s5", "horizontal", "pwsh");
-    setPaneCwd("s5", "D:/x");
-    clearTabSplit(id);
-    const t = get(tabs).find((x) => x.id === id)!;
-    expect(t.splitProfileId).toBeUndefined();
-    expect(t.splitCwd).toBeUndefined();
   });
 });
 
@@ -343,8 +342,7 @@ describe("pane command history", () => {
     setTabSplit(id, "s2", "vertical");
     pushPaneCommand("s1", "ls");
     pushPaneCommand("s2", "pwd");
-    expect(get0().history).toEqual(["ls"]);
-    expect(get0().splitHistory).toEqual(["pwd"]);
+    expect(listPanes(get0().panes).map((p) => p.history)).toEqual([["ls"], ["pwd"]]);
   });
 
   it("ignores filtered commands without notifying the store", () => {
@@ -366,24 +364,15 @@ describe("pane command history", () => {
   it("keeps the newest 10", () => {
     addTab("s1", "bash");
     for (let i = 0; i < 12; i++) pushPaneCommand("s1", `c${i}`);
-    expect(get0().history).toHaveLength(10);
-    expect(get0().history![0]).toBe("c2");
+    expect(mainPane(get0().panes).history).toHaveLength(10);
+    expect(mainPane(get0().panes).history![0]).toBe("c2");
   });
 
-  it("restoreTabHistory sets both panes and trims to 10", () => {
+  it("setTabPanes puts a restored tab's panes in place", () => {
     const id = addTab("s1", "bash");
-    const long = Array.from({ length: 15 }, (_, i) => `c${i}`);
-    restoreTabHistory(id, long, ["x"]);
-    expect(get0().history).toEqual(long.slice(-10));
-    expect(get0().splitHistory).toEqual(["x"]);
-  });
-
-  it("clearTabSplit forgets splitHistory", () => {
-    const id = addTab("s1", "bash");
-    setTabSplit(id, "s2", "horizontal");
-    pushPaneCommand("s2", "ls");
-    clearTabSplit(id);
-    expect(get0().splitHistory).toBeUndefined();
+    const panes = { kind: "pane" as const, sessionId: "s1", history: ["x"] };
+    setTabPanes(id, panes);
+    expect(get0().panes).toBe(panes);
   });
 });
 
@@ -439,7 +428,7 @@ describe("a pane on an SSH host", () => {
     setTabSplit(id, "s2", "horizontal", "gitbash");
     setPaneCwd("ssh-1", "/srv/app");
     setPaneCwd("s2", "/d/api");
-    expect(get(tabs)[0]).toMatchObject({ splitCwd: "/d/api" });
-    expect(get(tabs)[0].cwd).toBeUndefined();
+    expect(findPane(get(tabs)[0].panes, "s2")!.cwd).toBe("/d/api");
+    expect(findPane(get(tabs)[0].panes, "ssh-1")!.cwd).toBeUndefined();
   });
 });

@@ -7,6 +7,7 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
 import { open } from "@tauri-apps/plugin-dialog";
 import { filePreview, previewResolve } from "../ipc/client.js";
 import { tabs, toasts, addTab, setPaneCwd, openPreview } from "../stores/app.js";
+import { mainPane } from "../terminal/paneTree.js";
 import { terminalConfig } from "../stores/terminalConfigStore.js";
 import { previewFromTerminal, previewFromDialog, togglePreview, handlePaneCommand } from "./previewActions.js";
 
@@ -99,7 +100,7 @@ describe("handlePaneCommand", () => {
     setting(false);
     handlePaneCommand("s1", "cat README.md");
     expect(previewResolve).not.toHaveBeenCalled();
-    expect(tab().history).toEqual(["cat README.md"]);
+    expect(mainPane(tab().panes).history).toEqual(["cat README.md"]);
   });
 
   it("opens the file of a cat command when the setting is on, and still records it", async () => {
@@ -109,7 +110,7 @@ describe("handlePaneCommand", () => {
     handlePaneCommand("s1", "cat README.md");
     await vi.waitFor(() => expect(tab().preview?.history).toEqual(["D:/api/README.md"]));
     expect(previewResolve).toHaveBeenCalledWith({ profileId: "git-bash", cwd: "/d/api", raw: "README.md" });
-    expect(tab().history).toEqual(["cat README.md"]);
+    expect(mainPane(tab().panes).history).toEqual(["cat README.md"]);
   });
 
   it("ignores commands that only look like cat, even with the setting on", () => {

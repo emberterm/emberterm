@@ -5,10 +5,10 @@
   import ConfirmDialog from "../chrome/ConfirmDialog.svelte";
   import { workspaceSave } from "../ipc/client.js";
   import { focusCurrentPane } from "../session/copyLast.js";
-  import { pushToast, tabs } from "../stores/app.js";
+  import { pushToast, tabNames, tabs } from "../stores/app.js";
   import { toSnapshot } from "../stores/sessionSnapshot.js";
   import { tabCount } from "../stores/workspaces.js";
-  import { tabLabels } from "../utils/tabLabel.js";
+  import { listPanes } from "../terminal/paneTree.js";
   import { trapFocus } from "../utils/trapFocus.js";
 
   interface Props {
@@ -24,7 +24,6 @@
   let error = $state<string | null>(null);
   let input: HTMLInputElement;
 
-  const labels = $derived(tabLabels($tabs));
   const chosen = $derived($tabs.filter((t) => !skipped.has(t.id)));
   const ready = $derived(name.trim() !== "" && chosen.length > 0 && !saving);
 
@@ -76,11 +75,12 @@
           <legend>Tabs</legend>
           <ul>
             {#each $tabs as tab (tab.id)}
+              {@const panes = listPanes(tab.panes).length}
               <li>
                 <label>
                   <input type="checkbox" checked={!skipped.has(tab.id)} onchange={() => toggle(tab.id)} />
-                  <span class="title">{labels.get(tab.id)}</span>
-                  {#if tab.splitSessionId}<small>2 panes</small>{/if}
+                  <span class="title">{$tabNames.get(tab.id)}</span>
+                  {#if panes > 1}<small>{panes} panes</small>{/if}
                 </label>
               </li>
             {/each}
