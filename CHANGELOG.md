@@ -16,6 +16,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - **Selected text:** shows in every scheme, imported ones included. In Ember Light it showed nothing. A scheme can set the color with `terminal.selectionBackground`. (#114)
 - **Bold text in Solarized Dark:** keeps its color instead of turning grey. (#114)
 - **Settings and the keyboard:** opening Settings moves the keyboard into it, and closing it returns to the pane you were in. Before, your typing went to the shell behind it and Escape did nothing until you clicked inside. Tab stays inside, and window shortcuts such as new tab wait until Settings is closed. (#112)
+- **Escape in Settings:** it still works after the button you pressed goes away, for example when you import a theme, make a profile the default or remove an environment variable. Before, the keyboard did nothing until you clicked inside or pressed Tab.
 - **Settings that could not be saved:** the control goes back to its old value and a message says why. Most settings showed nothing. (#113)
 - **Main buttons:** the text is black or white, whichever reads better on the theme's accent color. It was always white. (#113)
 - Git Bash, WSL and zsh now report a folder whose name contains `#`, `?` or a line break as a valid `file:` URL, so other terminals and tools that read OSC 7 no longer cut it short (#103).
