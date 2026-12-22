@@ -94,21 +94,21 @@ afterEach(async () => {
 });
 
 describe("SettingsPanel: pages", () => {
-  it("lists the pages, without Notifications until it has content", () => {
-    expect([...host.querySelectorAll("nav button")].map((b) => b.textContent?.trim())).toEqual(["Appearance", "Terminal", "Profiles", "Keyboard", "About"]);
+  it("lists the pages", () => {
+    expect([...host.querySelectorAll("nav button")].map((b) => b.textContent?.trim())).toEqual(["Appearance", "Terminal", "Notifications", "Profiles", "Keyboard", "About"]);
   });
 
   it("marks the page that is open", async () => {
     await click("Terminal");
     expect(heading()).toBe("Terminal");
     expect(host.querySelector('nav [aria-current="page"]')?.textContent?.trim()).toBe("Terminal");
-    expect(text()).toContain("Bell sound");
+    expect(text()).toContain("Scrollback");
   });
 });
 
 describe("SettingsPanel: search", () => {
   it.each([
-    ["bell", "Terminal › Sound"], ["clipboard", "Terminal › Safety"], ["markdown", "Terminal › Files"], ["scrollback", "Terminal › Tabs"], ["update", "About › Updates"],
+    ["bell", "Notifications › Sound"], ["clipboard", "Terminal › Safety"], ["markdown", "Terminal › Files"], ["scrollback", "Terminal › Tabs"], ["update", "About › Updates"],
   ])("finds %s under its page and group", async (query, group) => {
     await type(searchBox(), query);
     expect(text()).toContain(group);
@@ -152,7 +152,7 @@ describe("SettingsPanel: saving fails", () => {
   const settled = () => vi.waitFor(() => expect(reason()).toContain("config.toml has an error"));
 
   it("puts a switch back and says why", async () => {
-    await click("Terminal");
+    await click("Notifications");
     const bell = control("Bell sound");
     bell.click();
     await settled();
@@ -269,7 +269,7 @@ describe("SettingsPanel: profiles", () => {
     await click("Edit PowerShell");
     await type(control<HTMLInputElement>("Name"), "Work");
     await type(searchBox(), "bell");
-    expect(text()).toContain("Terminal › Sound");
+    expect(text()).toContain("Notifications › Sound");
     await type(searchBox(), "");
     expect(control<HTMLInputElement>("Name").value).toBe("Work");
   });

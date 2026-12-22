@@ -27,6 +27,7 @@ tabs, splits, folders and your last commands. No account, no telemetry. It is bu
 - **Splits:** side by side or stacked, any shell in each pane
 - **Markdown preview:** Ctrl+click a `.md` name in the output, or press Ctrl+Shift+M, to read the file rendered beside the terminal; it reloads when the file changes. A setting can open it after `cat README.md`
 - **Tabs you can manage:** drag to reorder, Duplicate from the right-click menu, and a dot marks a tab that is running a command or has new output; closing a tab with a program running asks first
+- **Tells you when it needs you:** a badge on the tab, a ring around the pane, and a desktop notification while the window is in the background, when a program asks for you or a long command ends; Ctrl+Shift+A goes there
 - **Copy, paste, find:** Ctrl+C (with a selection) / Ctrl+Shift+C, Ctrl+V, a right-click menu, Ctrl+Shift+F to search the scrollback, and Ctrl+click opens links; on macOS, Cmd+C and Cmd+Shift+F copy and find. Shift+Enter adds a new line in AI coding CLIs instead of sending the prompt. Ctrl+Shift+E copies the last command and its output as text (secrets masked), for pasting into an AI assistant
 - **Stays fast under load:** WebGL rendering, heavy output is batched so a flood does not freeze the window, and large pastes, window resizes and git lookups stay cheap
 - **Themes:** 13 built-in, or paste any VS Code theme JSON; the choice is remembered
@@ -43,6 +44,20 @@ tabs, splits, folders and your last commands. No account, no telemetry. It is bu
 Terminals that forget your tabs, or fail to start after an update, cost you time every day.
 EmberTerm keeps one job: open fast, show your shells, and bring everything back the way you left it.
 Settings, profiles and the session are plain files you can read, and a broken file never blocks startup.
+
+## Notifications
+
+A pane asks for you when a program in it sends `OSC 9` or `OSC 777`, rings the bell while a command runs, or
+when a command of 10 seconds or more ends (not in cmd.exe). Settings → Notifications has a switch for each and
+the time.
+
+Claude Code sends nothing in a terminal it does not recognise. To have it ring the bell when it needs your
+permission or is done, add this to `~/.claude/settings.json`:
+
+    { "preferredNotifChannel": "terminal_bell" }
+
+On macOS the desktop notification comes from Script Editor, and clicking it does not open the pane: use
+Ctrl+Shift+A.
 
 ## Folder and command restore
 

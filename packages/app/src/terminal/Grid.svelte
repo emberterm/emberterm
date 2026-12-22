@@ -26,6 +26,8 @@
   import { playBell } from "../utils/bell.js";
   import { registerPreviewLinks } from "./previewLinks.js";
   import { attachPaneCapture } from "./paneCapture.js";
+  import { attachPaneNotify } from "./paneNotify.js";
+  import { attention } from "../stores/attention.js";
   import { copySelection, pasteClipboard } from "./termClipboard.js";
   import { copyLastOutput, forgetPaneCapture } from "../session/copyLast.js";
 
@@ -124,6 +126,7 @@
         return true;
       });
       attachPaneCapture(t, sid); // after the 133 handler above: the newest handler runs first
+      attachPaneNotify(t, sid);
       t.onTitleChange((title) => onTitle?.(title));
       t.onBell(() => { if (get(terminalConfig).bellSound) playBell(); });
       t.attachCustomKeyEventHandler((e) => {
@@ -287,7 +290,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="grid-wrap" oncontextmenu={openMenu}>
+<div class="grid-wrap" class:asks={$attention.has(paneSession)} oncontextmenu={openMenu}>
   <div bind:this={container} class="grid-container"></div>
   {#if findOpen && searchAddon}
     <FindBar search={searchAddon} onClose={closeFind} />
@@ -309,6 +312,16 @@
     height: 100%;
     flex: 1;
     min-height: 0;
+  }
+
+  /* Drawn over the terminal and out of its layout, so the grid is not resized. */
+  .grid-wrap.asks::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 2px solid var(--yellow);
+    pointer-events: none;
+    z-index: 5;
   }
 
   .grid-container {

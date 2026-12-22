@@ -33,6 +33,8 @@
     "confirm-close": "confirmCloseRunning",
     "preview-on-cat": "previewOnCat",
     "osc52-clipboard": "osc52Clipboard",
+    "notify-on-request": "notifyOnRequest",
+    "notify-on-finish": "notifyOnFinish",
     "bell-sound": "bellSound",
   };
   const CURSOR_SHAPES = [
@@ -89,6 +91,10 @@
 {:else if item.id === "scrollback"}
   <SettingRow {...row} labels>
     <NumberStepper {id} {describedBy} label={item.label} value={$terminalConfig.scrollbackLines} min={100} max={100000} step={1000} onChange={(n) => updateTerminalConfig({ scrollbackLines: n })} />
+  </SettingRow>
+{:else if item.id === "notify-finish-seconds"}
+  <SettingRow {...row} labels>
+    <NumberStepper {id} label={item.label} suffix="s" value={$terminalConfig.notifyFinishSeconds} min={1} max={3600} step={5} onChange={(n) => updateTerminalConfig({ notifyFinishSeconds: n })} />
   </SettingRow>
 {:else if item.id === "cursor-shape"}
   <SettingRow {...row}>

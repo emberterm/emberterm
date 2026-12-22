@@ -42,6 +42,11 @@ pub struct BehaviorConfig {
     pub scrollback_lines: usize,
     /// Open a Markdown file in the preview panel when a command like `cat README.md` has run.
     pub preview_on_cat: bool,
+    /// Notify when a program asks for attention (OSC 9, OSC 777 or the bell) in a pane you are not in.
+    pub notify_on_request: bool,
+    /// Notify when a command that ran for `notify_finish_seconds` or longer ends there.
+    pub notify_on_finish: bool,
+    pub notify_finish_seconds: u32,
 }
 
 impl Default for AppearanceConfig {
@@ -69,6 +74,9 @@ impl Default for BehaviorConfig {
             osc52_clipboard: false,
             scrollback_lines: 10000,
             preview_on_cat: false,
+            notify_on_request: true,
+            notify_on_finish: true,
+            notify_finish_seconds: 10,
         }
     }
 }

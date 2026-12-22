@@ -15,6 +15,11 @@ export interface TerminalConfig {
   osc52Clipboard: boolean;
   /** Open a Markdown file in the preview when a cat-like command has shown it */
   previewOnCat: boolean;
+  /** Notify when a program asks for attention in a pane you are not in */
+  notifyOnRequest: boolean;
+  /** Notify when a command that ran for `notifyFinishSeconds` or longer ends there */
+  notifyOnFinish: boolean;
+  notifyFinishSeconds: number;
 }
 
 /** Defaults mirror config.rs defaults. */
@@ -27,6 +32,9 @@ const DEFAULTS: TerminalConfig = {
   bellSound: true,
   osc52Clipboard: false,
   previewOnCat: false,
+  notifyOnRequest: true,
+  notifyOnFinish: true,
+  notifyFinishSeconds: 10,
 };
 
 export const terminalConfig = writable<TerminalConfig>({ ...DEFAULTS });
@@ -44,6 +52,9 @@ const saved = savedValue(terminalConfig, (c) =>
       bell_sound: c.bellSound,
       osc52_clipboard: c.osc52Clipboard,
       preview_on_cat: c.previewOnCat,
+      notify_on_request: c.notifyOnRequest,
+      notify_on_finish: c.notifyOnFinish,
+      notify_finish_seconds: c.notifyFinishSeconds,
     },
   }),
 );
@@ -63,6 +74,9 @@ export async function loadTerminalConfig(): Promise<void> {
         bell_sound?: boolean;
         osc52_clipboard?: boolean;
         preview_on_cat?: boolean;
+        notify_on_request?: boolean;
+        notify_on_finish?: boolean;
+        notify_finish_seconds?: number;
       };
     };
     const a = cfg?.appearance;
@@ -76,6 +90,9 @@ export async function loadTerminalConfig(): Promise<void> {
       bellSound: b?.bell_sound ?? DEFAULTS.bellSound,
       osc52Clipboard: b?.osc52_clipboard ?? DEFAULTS.osc52Clipboard,
       previewOnCat: b?.preview_on_cat ?? DEFAULTS.previewOnCat,
+      notifyOnRequest: b?.notify_on_request ?? DEFAULTS.notifyOnRequest,
+      notifyOnFinish: b?.notify_on_finish ?? DEFAULTS.notifyOnFinish,
+      notifyFinishSeconds: b?.notify_finish_seconds ?? DEFAULTS.notifyFinishSeconds,
     });
   } catch {
     // Keep defaults if config isn't available yet

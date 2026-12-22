@@ -37,6 +37,7 @@ packages/desktop/src/
   fsutil.rs              ← write_atomic, quarantine, load_user_file, StartupWarning
   git.rs                 ← the git command for the status bar (no fsmonitor, no locks, no console flash) and safe_cwd (never a network path)
   profile.rs             ← Profile TOML + loading (broken files are quarantined)
+  desktop_notify.rs      ← notification_show: a Windows toast through the `windows` crate (a click focuses the window and emits notification:clicked), osascript on macOS (no click)
   config.rs              ← Config TOML + loading; save_to refuses to overwrite a broken file
   session_store.rs       ← session.json (tabs, splits, folders, per-pane command history) load/save
   watcher.rs             ← notify watcher: config.toml / profiles hot-reload, app:warning
@@ -67,7 +68,8 @@ packages/app/src/
     terminalConfigStore.ts
     savedValue.ts        ← a store and where it is saved: a change shows at once and goes back, with a toast, if saving fails
     gitStatus.ts         ← git info for the status bar: one lookup per folder at a time, one follow-up for a burst; followGit refreshes when a pane of the active tab is back at a prompt
-    commandDone.ts       ← "a command finished" event per pane: exit code, duration, command (onCommandDone; for #106 and #107)
+    commandDone.ts       ← "a command finished" event per pane: exit code, duration, command (onCommandDone; used by session/notify.ts, and for #107)
+    attention.ts         ← which panes ask for the user, per session id: seen (tab viewed, only the ring stays) and which asked last
     paneBusy.ts          ← per-pane "command running" from OSC 133, not reactive (onPaneIdle tells which pane went idle)
   session/
     autosave.ts          ← debounced save with flush/suspend
@@ -80,6 +82,7 @@ packages/app/src/
     nonces.ts            ← per-session secret that authenticates OSC 133;E command marks
     busyTabs.ts          ← how many tabs have a program running (the update card's restart warning)
     previewActions.ts    ← open the preview: from a path in the output, the file dialog, the palette/shortcut, or a cat command (opt-in)
+    notify.ts            ← a pane wants the user: nothing, ring, badge or desktop notification by where the pane is; bell and long-command rules, 5 s limit per pane, jump, clearing
     copyLast.ts          ← "Copy last command + output": pane registry, focused pane (focusCurrentPane gives it the keyboard back), header, masking, clipboard, toast
   terminal/
     Grid.svelte          ← xterm.js Terminal per session; OSC 7/133/52, title, bell, find, context menu
@@ -93,10 +96,12 @@ packages/app/src/
     previewLinks.ts      ← xterm link provider: Ctrl+click on a .md name in the output
     lastOutput.ts        ← pure: rows between prompt marks → last command's lines, split command, cap (300), format
     paneCapture.ts       ← per pane: prompt markers (OSC 133;A / ember-prompt) and command reports, finished commands, focus tracking
+    paneNotify.ts        ← per pane: OSC 9, OSC 777 and the bell → session/notify.ts
     commandTracker.ts    ← pure: one pane's OSC 133 marks → finished commands (times from 133;C)
     termClipboard.ts     ← copySelection / pasteClipboard (moved out of Grid.svelte)
   utils/
     osc.ts               ← parseOsc7, parseOsc52, parseOsc133
+    notifyText.ts        ← pure: OSC 9 / OSC 777 text (cleaned, 200 characters), "Done in 2 m 14 s"
     redact.ts            ← redactSecrets: masks bearer tokens, key=value secrets, known prefixes, long mixed runs (git hashes kept)
     shortcuts.ts         ← window-level shortcuts: single source for the key handler and Settings → Keyboard
     tabLabel.ts, fontFamily.ts, clock.ts, bell.ts, warnings.ts
@@ -108,6 +113,7 @@ packages/app/src/
   brand/                 ← Mark.svelte (the coal; `flat` under 32px) and Logo.svelte (mark + drawn name); the app icon sources are app-icon.svg and app-icon-macos.svg
   chrome/
     TitleBar.svelte, TabStrip.svelte, ProfileMenu.svelte, StatusBar.svelte, Toasts.svelte, ConfirmDialog.svelte
+    TabStatus.svelte     ← the "needs you" badge or the busy/unread dot of a background tab
     TabMenu.svelte       ← tab right-click menu: duplicate, move, close (rename is a double-click on the title)
     tabDrop.ts           ← drag-to-reorder: which half of a tab the pointer is over decides before/after
   palette/CommandPalette.svelte ← Ctrl+Shift+P: tabs, profiles, splits, themes, Preview Markdown file
@@ -252,6 +258,7 @@ Closing a tab asks first when `paneBusy` says a command is running; shells witho
 | `fontList()` | `Promise<{ name, monospaced }[]>` | installed font families, cached per run |
 | `filePreview(path)` / `filePreviewImage(path)` / `filePreviewStat(path)` | `FilePreview` / `Uint8Array` / `number` (mtime ms) | Markdown preview; rejects with `PreviewError { code }` |
 | `previewResolve({ profileId?, cwd, raw })` | `Promise<string>` | a path from a pane → Windows path, by that pane's shell and folder |
+| `notificationShow(sessionId, title, body)` | `Promise<void>` | desktop notification; a newer one of the same pane replaces the older |
 | `releasesFetch()` | `Promise<ReleaseNote[]>` | stable releases from GitHub, newest first; rejects with `{ code: network | rate_limited | status | parse }` |
 
 Plugins are called through their own JS packages (not `ipc/client.ts`): clipboard read for paste, updater and process for About → Check for updates, opener for external links, dialog for the file pickers (a profile's folder, Preview Markdown file). Each needs a permission in `capabilities/default.json`.
@@ -263,6 +270,7 @@ Plugins are called through their own JS packages (not `ipc/client.ts`): clipboar
 | `terminal:exit` | `session_id, code` | shell process ended (also on reader panic) |
 | `profiles:updated` | `Profile[]` | profiles dir changed |
 | `config:updated` | `Config` | config.toml changed and parses |
+| `notification:clicked` | `session_id` | a desktop notification was clicked (Windows); the window is already in front |
 | `app:warning` | `StartupWarning` | a watched file failed to parse |
 
 Folder, busy state, title, bell and clipboard come from xterm.js handlers (`utils/osc.ts`), not from Rust.
@@ -285,6 +293,7 @@ Folder, busy state, title, bell and clipboard come from xterm.js handlers (`util
 - Tab panes hide with `visibility: hidden`, never `display: none`: xterm's ResizeObserver would measure 0-width cells and corrupt full-screen programs. A hidden pane is also moved off screen (`transform`, so its layout size stays): xterm pauses rendering only when its IntersectionObserver sees the terminal leave the viewport, and that ignores `visibility`. WebGL is attached when a pane is shown and kept for the 6 most recently shown panes (`terminal/webglRenderer.ts`), well under the webview's ~16 contexts
 - Command history rides on the hook's `OSC 133;E` mark (percent-encoded, with the session nonce, so a mark a program printed itself is ignored). `utils/history.ts` drops commands that start with a space, span lines, or look like secrets
 - `session.json` and `config.toml` grow additively with `#[serde(default)]`, so `version` stays 1 and old files still load
+- Text a program sends for a notification is untrusted: it goes through `cleanNotifyText`, is always headed "EmberTerm · tab", and reaches the toast as text nodes (Windows) or arguments (`osascript`), never as markup or script. Windows shows toasts only for a registered app ID, so in `pnpm dev` they need an installed EmberTerm
 - Programs cannot set the clipboard (OSC 52) unless `behavior.osc52_clipboard` is on; Markdown preview on `cat` is `behavior.preview_on_cat`, also off by default
 - `[profile.release]` lives in the workspace root `Cargo.toml`: Cargo ignores profiles in a member crate. It sets LTO, one codegen unit, `opt-level = "s"` and strip; `panic` stays `"unwind"` because the PTY threads rely on `OnDrop` running during a panic. Measured: 11.2 MiB against 16.4 MiB with the defaults and 14.7 MiB at `opt-level = 3`, which ran a 200k-line flood roughly 10 to 15% faster (within run-to-run noise); a release build takes about 4 to 5 minutes
 - Git Bash orphans child processes (MSYS), so the process tree cannot show a running command there; that is why bash/WSL announce it with OSC 133

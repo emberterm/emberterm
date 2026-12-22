@@ -28,9 +28,10 @@
   import { previewLabel } from "./preview/format.js";
   import { togglePreview, handlePaneCommand } from "./session/previewActions.js";
   import { copyFocusedPaneLastOutput } from "./session/copyLast.js";
+  import { followAttention, jumpToAttention, showPane } from "./session/notify.js";
   import { toSnapshot, clampActiveTab, type SavedSession, type SavedTab, type SavedPane } from "./stores/sessionSnapshot.js";
   import { startSavedTab, startSavedTabs, addStartedTab } from "./session/restore.js";
-  import { onProfilesUpdated, onConfigUpdated, onAppWarning } from "./ipc/events.js";
+  import { onProfilesUpdated, onConfigUpdated, onAppWarning, onNotificationClicked } from "./ipc/events.js";
   import {
     tabs, activeTab, activeCwd, activePaneIds, activeShell,
     addTab, removeTab, activateTab, moveTab, setPaneCwd, setTabTitle,
@@ -56,6 +57,8 @@
 
   // Also refresh when a command ends in the active tab: git checkout/commit change branch and dirty state, not the folder.
   $effect(() => followGit($activeCwd, $activePaneIds));
+
+  $effect(followAttention);
 
   async function loadDefaultProfileId() {
     try {
@@ -115,6 +118,7 @@
         onAppWarning((w) => pushToast(formatWarning(w))),
         onProfilesUpdated(() => { profileList().then((p) => { profileCache = p; }).catch(() => { profileCache = []; }); }),
         onConfigUpdated(() => { loadDefaultProfileId(); }),
+        onNotificationClicked(showPane),
       ]);
       if (!active) { fns.forEach((f) => f()); return; }
       cleanup.push(...fns);
@@ -140,6 +144,7 @@
       case "splitHorizontal": splitActiveTab("horizontal"); break;
       case "splitVertical": splitActiveTab("vertical"); break;
       case "previewFile": togglePreview(); break;
+      case "jumpToAttention": jumpToAttention(); break;
       case "copyLastOutput": void copyFocusedPaneLastOutput({ raw: false }); break;
     }
   }

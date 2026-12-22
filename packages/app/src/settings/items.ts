@@ -2,11 +2,12 @@ import type { BuiltinProfileSpec, Profile } from "../ipc/client.js";
 import { SHORTCUTS, TERMINAL_SHORTCUTS } from "../utils/shortcuts.js";
 
 /** Everything Settings can show, as data: the pages and the search results are both drawn from it. */
-export type Page = "appearance" | "terminal" | "profiles" | "keyboard" | "about";
+export type Page = "appearance" | "terminal" | "notifications" | "profiles" | "keyboard" | "about";
 
 export const PAGES: { id: Page; label: string; icon: string }[] = [
   { id: "appearance", label: "Appearance", icon: "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18v18" },
   { id: "terminal", label: "Terminal", icon: "M5 7l5 5-5 5M13 17h6" },
+  { id: "notifications", label: "Notifications", icon: "M12 3a6 6 0 0 0-6 6v4l-2 4h16l-2-4V9a6 6 0 0 0-6-6zM10 20a2 2 0 0 0 4 0" },
   { id: "profiles", label: "Profiles", icon: "M4.5 4h15A1.5 1.5 0 0 1 21 5.5v3a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 8.5v-3A1.5 1.5 0 0 1 4.5 4zM4.5 14h15a1.5 1.5 0 0 1 1.5 1.5v3a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5v-3A1.5 1.5 0 0 1 4.5 14z" },
   { id: "keyboard", label: "Keyboard", icon: "M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8" },
   { id: "about", label: "About", icon: "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18M12 11v5M12 8h.01" },
@@ -16,7 +17,8 @@ export const pageLabel = (id: Page): string => PAGES.find((p) => p.id === id)?.l
 
 export type SettingId =
   | "theme" | "import-theme" | "font-family" | "font-size" | "line-height" | "bold-in-bright" | "cursor-shape" | "cursor-blink"
-  | "window-padding" | "confirm-close" | "scrollback" | "preview-on-cat" | "osc52-clipboard" | "bell-sound"
+  | "window-padding" | "confirm-close" | "scrollback" | "preview-on-cat" | "osc52-clipboard"
+  | "notify-on-request" | "notify-on-finish" | "notify-finish-seconds" | "bell-sound"
   | "updates" | "source-code" | "report-issue";
 
 interface Base {
@@ -55,7 +57,13 @@ const TERMINAL: SettingItem[] = [
   setting("terminal", "Tabs", "scrollback", "Scrollback", "Lines kept per pane. Applies to new tabs.", "history buffer"),
   setting("terminal", "Files", "preview-on-cat", "Open Markdown after cat", "Shows the file beside the terminal when you run cat README.md", "preview md"),
   setting("terminal", "Safety", "osc52-clipboard", "Let programs set the clipboard", "Needed by tmux and vim over SSH. A malicious file could replace what you copied.", "osc 52 copy"),
-  setting("terminal", "Sound", "bell-sound", "Bell sound", "A short beep when a program rings the terminal bell", "audio notification alert"),
+];
+
+const NOTIFICATIONS: SettingItem[] = [
+  setting("notifications", "Tell me when", "notify-on-request", "A program asks for me", "For Claude Code, also set preferredNotifChannel to terminal_bell in its settings", "notify attention agent badge desktop"),
+  setting("notifications", "Tell me when", "notify-on-finish", "A long command finishes", "Not in cmd.exe, which does not report it", "notify done failed exit badge desktop"),
+  setting("notifications", "Tell me when", "notify-finish-seconds", "Long means at least", "", "notify seconds duration threshold command"),
+  setting("notifications", "Sound", "bell-sound", "Bell sound", "A short beep when a program rings the terminal bell", "audio alert"),
 ];
 
 const ABOUT: SettingItem[] = [
@@ -92,7 +100,7 @@ function shortcutItems(): Item[] {
 /** Every item, in the order the pages show them. */
 export function buildItems(sources: ItemSources): Item[] {
   const appearance = APPEARANCE.map((i) => (i.id === "theme" ? { ...i, keywords: `${i.keywords} ${sources.themes.join(" ")}` } : i));
-  return [...appearance, ...TERMINAL, ...profileItems(sources), ...shortcutItems(), ...ABOUT];
+  return [...appearance, ...TERMINAL, ...NOTIFICATIONS, ...profileItems(sources), ...shortcutItems(), ...ABOUT];
 }
 
 const words = (query: string): string[] => query.toLowerCase().split(/\s+/).filter(Boolean);

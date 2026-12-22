@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod config;
+mod desktop_notify;
 mod fonts;
 mod fsutil;
 mod git;
@@ -76,6 +77,7 @@ fn main() {
             preview::file_preview_stat,
             preview::preview_resolve,
             releases::releases_fetch,
+            desktop_notify::notification_show,
         ])
         .run(tauri::generate_context!())
         .expect("error while running EmberTerm");

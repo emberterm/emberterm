@@ -175,3 +175,14 @@ fn preview_on_cat_is_off_unless_the_file_turns_it_on() {
     let (cfg, _) = Config::load_from(&path, true);
     assert!(cfg.behavior.preview_on_cat);
 }
+
+#[test]
+fn an_older_config_gets_notifications_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.toml");
+    std::fs::write(&path, "[behavior]\nbell_sound = false\n").unwrap();
+    let (cfg, warning) = Config::load_from(&path, false);
+    assert!(warning.is_none());
+    assert!(cfg.behavior.notify_on_request && cfg.behavior.notify_on_finish);
+    assert_eq!(cfg.behavior.notify_finish_seconds, 10);
+}
