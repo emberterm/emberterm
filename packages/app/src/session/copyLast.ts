@@ -2,14 +2,17 @@
 // itself (header, mask, clipboard, toast). Extraction and formatting live in terminal/lastOutput.ts.
 import { get, writable } from "svelte/store";
 import { profileList, sessionBusy } from "../ipc/client.js";
-import { activeTab, paneContext, pushToast } from "../stores/app.js";
+import { activeTab, paneContext, pushToast, toasts } from "../stores/app.js";
 import { isPaneBusy } from "../stores/paneBusy.js";
 import { capLines, formatCopy, splitCommand, type Capture } from "../terminal/lastOutput.js";
+import type { JumpDirection } from "../terminal/promptNav.js";
 import { redactSecrets } from "../utils/redact.js";
 
 export interface PaneCapture {
   capture(busy: boolean): Capture;
   focus(): void;
+  /** Scrolls to the previous or next prompt; false when the pane has none. */
+  jump(dir: JumpDirection): boolean;
 }
 
 const panes = new Map<string, PaneCapture>();
@@ -43,6 +46,14 @@ export function focusCurrentPane(): void {
 
 export function focusPane(sessionId: string): void {
   panes.get(sessionId)?.focus();
+}
+
+const NO_PROMPTS = "No prompts to jump to here";
+
+export function jumpPrompt(dir: JumpDirection): void {
+  const pane = panes.get(targetSession(get(activeTab), get(focusedPane)) ?? "");
+  // A held key repeats: one message at a time is enough.
+  if (pane && !pane.jump(dir) && !get(toasts).some((t) => t.message === NO_PROMPTS)) pushToast(NO_PROMPTS);
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;

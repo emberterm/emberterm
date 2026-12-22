@@ -7,6 +7,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Added
 
 - **Notifications:** a "needs you" badge marks a tab when a program in it asks for you (`OSC 9`, `OSC 777`, or the bell while a command runs) or when a command of 10 seconds or more ends. A visible pane you are not in gets a yellow ring, and a desktop notification shows while EmberTerm is in the background. Ctrl+Shift+A goes to the pane that asked last. Settings → Notifications turns each off. (#106)
+- **Jump between commands:** Ctrl+Shift+Up and Ctrl+Shift+Down (Cmd on macOS) scroll to the previous or next prompt and tint it for a moment. Also in the command palette. (#107)
+- **Failed commands are marked:** a red bar beside the command; hover it for the exit code and the time. Ctrl+C is not a failure. Git Bash, WSL, PowerShell and zsh; not cmd. (#107)
 - **Six color schemes:** Blueprint, Amber CRT, Moss, Aubergine, Newsprint (light) and High Contrast, for 13 in total. High Contrast keeps every terminal color at 7:1 or more, except normal black. (#115)
 
 ### Changed

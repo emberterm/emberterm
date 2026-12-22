@@ -33,3 +33,32 @@
   scrollbar-width: thin;
   scrollbar-color: var(--fg-muted, #7d8590) transparent;
 }
+
+/* Marks drawn over a terminal row (terminal/commandMarks.ts creates them, so they cannot be scoped) */
+.command-mark {
+  pointer-events: none;
+}
+
+/* In the padding, so no text moves; over the first column when the padding is 0. The box is wider than the bar, to be easier to hover. */
+.failed-command {
+  position: absolute;
+  /* A gap, so the bars of two failures in a row stay apart. */
+  top: 1px;
+  bottom: 1px;
+  left: calc(-1 * min(var(--term-pad, 8px), 7px));
+  width: 8px;
+  border-left: 3px solid var(--red);
+  box-sizing: border-box;
+  cursor: default;
+  pointer-events: auto;
+}
+
+.jumped-prompt {
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+  animation: jumped-prompt 1s ease-in forwards;
+}
+
+@keyframes jumped-prompt {
+  60% { opacity: 1; }
+  100% { opacity: 0; }
+}

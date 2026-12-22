@@ -132,7 +132,10 @@
       t.attachCustomKeyEventHandler((e) => {
         // App shortcuts must reach the window handler; xterm would otherwise consume Tab
         // (so Ctrl+Tab never switched tabs) by sending it to the shell.
-        if (shortcutFor(e)) return false;
+        const action = shortcutFor(e);
+        // A full-screen program (vim, less) has no prompts to jump between, so it gets those keys.
+        const jump = action === "prevPrompt" || action === "nextPrompt";
+        if (action) return jump && t.buffer.active.type === "alternate";
         // Paste is left to the browser's own paste event, which xterm turns into (bracketed)
         // input; xterm would otherwise send Ctrl+V to the shell as a literal ^V.
         if (isPasteChord(e)) return false;

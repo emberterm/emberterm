@@ -35,3 +35,14 @@ export function finishedText(exitCode: number, durationMs: number): string {
   const time = formatDuration(durationMs);
   return exitCode === 0 ? `Done in ${time}` : `Failed (exit ${exitCode}) after ${time}`;
 }
+
+/** "Failed · exit 1 · 12.4 s", for the mark beside a failed command. */
+export function failedText(exitCode: number, durationMs: number | null): string {
+  const parts = ["Failed", `exit ${exitCode}`];
+  if (durationMs !== null) {
+    if (durationMs < 50) parts.push("< 0.1 s");
+    else if (durationMs < 59_950) parts.push(`${(durationMs / 1000).toFixed(1)} s`);
+    else parts.push(formatDuration(durationMs));
+  }
+  return parts.join(" · ");
+}

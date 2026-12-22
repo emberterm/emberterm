@@ -37,7 +37,7 @@ beforeEach(() => {
   second = addTab("s2", "claude");
   activateTab(first);
   setFocusedPane("s1");
-  for (const id of ["s1", "s1b", "s2"]) registerPaneCapture(id, { capture: vi.fn(), focus: () => setFocusedPane(id) });
+  for (const id of ["s1", "s1b", "s2"]) registerPaneCapture(id, { capture: vi.fn(), focus: () => setFocusedPane(id), jump: () => true });
   stop = followAttention();
   settle();
 });

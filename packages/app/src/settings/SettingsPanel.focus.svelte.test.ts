@@ -54,7 +54,7 @@ async function press(key: string, shiftKey = false) {
 function addShell(id: string) {
   const el = document.body.appendChild(document.createElement("textarea"));
   el.addEventListener("focus", () => setFocusedPane(id));
-  registerPaneCapture(id, { capture: () => ({ mode: "fallback", command: null, lines: [] }), focus: () => el.focus() });
+  registerPaneCapture(id, { capture: () => ({ mode: "fallback", command: null, lines: [] }), focus: () => el.focus(), jump: () => true });
   shells[id] = el;
 }
 

@@ -68,7 +68,7 @@ packages/app/src/
     terminalConfigStore.ts
     savedValue.ts        ← a store and where it is saved: a change shows at once and goes back, with a toast, if saving fails
     gitStatus.ts         ← git info for the status bar: one lookup per folder at a time, one follow-up for a burst; followGit refreshes when a pane of the active tab is back at a prompt
-    commandDone.ts       ← "a command finished" event per pane: exit code, duration, command (onCommandDone; used by session/notify.ts, and for #107)
+    commandDone.ts       ← "a command finished" event per pane: exit code, duration, command (onCommandDone; used by session/notify.ts)
     attention.ts         ← which panes ask for the user, per session id: seen (tab viewed, only the ring stays) and which asked last
     paneBusy.ts          ← per-pane "command running" from OSC 133, not reactive (onPaneIdle tells which pane went idle)
   session/
@@ -83,7 +83,7 @@ packages/app/src/
     busyTabs.ts          ← how many tabs have a program running (the update card's restart warning)
     previewActions.ts    ← open the preview: from a path in the output, the file dialog, the palette/shortcut, or a cat command (opt-in)
     notify.ts            ← a pane wants the user: nothing, ring, badge or desktop notification by where the pane is; bell and long-command rules, 5 s limit per pane, jump, clearing
-    copyLast.ts          ← "Copy last command + output": pane registry, focused pane (focusCurrentPane gives it the keyboard back), header, masking, clipboard, toast
+    copyLast.ts          ← "Copy last command + output": pane registry, focused pane (focusCurrentPane gives it the keyboard back), header, masking, clipboard, toast; jumpPrompt for the prompt shortcuts
   terminal/
     Grid.svelte          ← xterm.js Terminal per session; OSC 7/133/52, title, bell, find, context menu
     TabPane.svelte       ← one tab: one Grid or a split of two
@@ -95,13 +95,15 @@ packages/app/src/
     links.ts             ← http(s) links go through the opener plugin, nothing else
     previewLinks.ts      ← xterm link provider: Ctrl+click on a .md name in the output
     lastOutput.ts        ← pure: rows between prompt marks → last command's lines, split command, cap (300), format
-    paneCapture.ts       ← per pane: prompt markers (OSC 133;A / ember-prompt) and command reports, finished commands, focus tracking
+    paneCapture.ts       ← per pane: prompt markers (OSC 133;A / ember-prompt) and command reports, finished commands, jumping between prompts, focus tracking
+    promptNav.ts         ← pure: which prompt to jump to, and the row a command was typed on
+    commandMarks.ts      ← xterm decorations: the red bar beside a failed command, the tint after a jump (styles in app.css)
     paneNotify.ts        ← per pane: OSC 9, OSC 777 and the bell → session/notify.ts
     commandTracker.ts    ← pure: one pane's OSC 133 marks → finished commands (times from 133;C)
     termClipboard.ts     ← copySelection / pasteClipboard (moved out of Grid.svelte)
   utils/
     osc.ts               ← parseOsc7, parseOsc52, parseOsc133
-    notifyText.ts        ← pure: OSC 9 / OSC 777 text (cleaned, 200 characters), "Done in 2 m 14 s"
+    notifyText.ts        ← pure: OSC 9 / OSC 777 text (cleaned, 200 characters), "Done in 2 m 14 s", "Failed · exit 1 · 12.4 s"
     redact.ts            ← redactSecrets: masks bearer tokens, key=value secrets, known prefixes, long mixed runs (git hashes kept)
     shortcuts.ts         ← window-level shortcuts: single source for the key handler and Settings → Keyboard
     tabLabel.ts, fontFamily.ts, clock.ts, bell.ts, warnings.ts
@@ -298,6 +300,7 @@ Folder, busy state, title, bell and clipboard come from xterm.js handlers (`util
 - `[profile.release]` lives in the workspace root `Cargo.toml`: Cargo ignores profiles in a member crate. It sets LTO, one codegen unit, `opt-level = "s"` and strip; `panic` stays `"unwind"` because the PTY threads rely on `OnDrop` running during a panic. Measured: 11.2 MiB against 16.4 MiB with the defaults and 14.7 MiB at `opt-level = 3`, which ran a 200k-line flood roughly 10 to 15% faster (within run-to-run noise); a release build takes about 4 to 5 minutes
 - Git Bash orphans child processes (MSYS), so the process tree cannot show a running command there; that is why bash/WSL announce it with OSC 133
 - After a command the hooks print `OSC 133;ember-done;<nonce>;<exit code>[;<ms>]` (pwsh sends the duration, the app times the others from `133;C`). An empty Enter prints none. It is not the standard `133;D`, which the app reads as "idle" and any program can print. In bash, `$?` must be read before anything else in `PROMPT_COMMAND`: even a function definition resets it, and starship runs the hook with it already reset (its `STARSHIP_CMD_STATUS` is used). Test hook changes in a real console with a real profile, not only through a pipe
+- A failed command's bar has its own marker on the row the command was typed on, not the prompt's first row, which is often blank. `reset` (ESC c) replaces the xterm buffer without disposing its markers, so `paneCapture.ts` drops them itself
 - The pwsh hook marks each prompt with `OSC 133;ember-prompt`, never `133;A`: the app reads `A` as "idle", and a pane that reports its own busy state skips the process-tree check, so closing a tab with a running pwsh command would not ask first. `utils/osc.ts` `isPromptStart` accepts both. Copy-last-output reads `buffer.normal` between the last two prompt markers; with fewer than two (cmd, after `clear`) it copies the last rows up to the cursor
 
 ---

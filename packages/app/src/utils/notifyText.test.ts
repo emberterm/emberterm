@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { cleanNotifyText, finishedText, formatDuration, parseOsc777, parseOsc9 } from "./notifyText.js";
+import { cleanNotifyText, failedText, finishedText, formatDuration, parseOsc777, parseOsc9 } from "./notifyText.js";
 
 describe("cleanNotifyText", () => {
   it("drops control characters and text-direction marks, and keeps one line", () => {
@@ -41,5 +41,14 @@ describe("finishedText", () => {
   it("tells success from failure", () => {
     expect(finishedText(0, 134_000)).toBe("Done in 2 m 14 s");
     expect(finishedText(1, 12_000)).toBe("Failed (exit 1) after 12 s");
+  });
+});
+
+describe("failedText", () => {
+  it("shows the exit code and, when known, the time", () => {
+    expect(failedText(1, 12_400)).toBe("Failed · exit 1 · 12.4 s");
+    expect(failedText(127, 134_000)).toBe("Failed · exit 127 · 2 m 14 s");
+    expect(failedText(1, 12)).toBe("Failed · exit 1 · < 0.1 s");
+    expect(failedText(2, null)).toBe("Failed · exit 2");
   });
 });

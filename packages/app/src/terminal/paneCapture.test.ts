@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Drives a real xterm buffer (no renderer) through the same OSC 133 marks the shell hooks print, so
 // the handler order, marker lines and the copy pipeline are checked together.
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, type MockInstance } from "vitest";
 import { get } from "svelte/store";
 import { Terminal } from "@xterm/xterm";
 
@@ -10,7 +10,7 @@ vi.mock("../ipc/client.js", () => ({ profileList: vi.fn(), sessionBusy: vi.fn() 
 import { profileList, sessionBusy } from "../ipc/client.js";
 import { activeTabId, addTab, tabs, toasts } from "../stores/app.js";
 import { forgetPane, markPaneBusy } from "../stores/paneBusy.js";
-import { copyLastOutput, forgetPaneCapture } from "../session/copyLast.js";
+import { copyLastOutput, forgetPaneCapture, jumpPrompt } from "../session/copyLast.js";
 import { setPaneNonce } from "../session/nonces.js";
 import { onCommandDone, type CommandDone } from "../stores/commandDone.js";
 import { attachPaneCapture } from "./paneCapture.js";
@@ -152,5 +152,84 @@ describe("finished commands", () => {
     await write(`${A}${E("false")}\x1b]133;ember-done;${NONCE};1${ST}~ $ \r\n${A}~ $ `);
     off();
     expect(seen).toEqual([{ sessionId: "s1", exitCode: 1, durationMs: expect.any(Number), command: "false" }]);
+  });
+});
+
+describe("failed commands", () => {
+  const D = (code: number) => `\x1b]133;ember-done;${NONCE};${code}${ST}`;
+  const run = (cmd: string, code: number, out = "out") => write(`${cmd}\r\n${C}${out}\r\n${A}${E(cmd)}${D(code)}~ $ `);
+  /** The rows that carry a mark. */
+  const marked = () => decorate.mock.calls.map(([o]) => o.marker.line).filter((l) => l >= 0);
+  let decorate: MockInstance<Terminal["registerDecoration"]>;
+
+  beforeEach(async () => {
+    decorate = vi.spyOn(term, "registerDecoration");
+    await write(`${A}~ $ `);
+  });
+
+  it("are marked on the row they were typed on, and only they are", async () => {
+    await run("true", 0);
+    await run("false", 1);
+    await run("sleep 9", 130); // Ctrl+C
+    expect(marked()).toEqual([2]);
+    expect(term.buffer.active.getLine(2)?.translateToString(true)).toBe("~ $ false");
+  });
+
+  it("keep their mark on the same command after the pane is resized", async () => {
+    await write("\r\n".repeat(3) + `${A}~ $ `);
+    await run("echo a long command that has to wrap when narrow; false", 1);
+    await run("exit 3", 3);
+    term.resize(20, 10);
+    const rows = marked().map((l) => term.buffer.active.getLine(l)?.translateToString(true));
+    expect(rows).toEqual(["~ $ echo a long comm", "~ $ exit 3"]);
+  });
+
+  it("lose it when the screen is cleared", async () => {
+    await run("false", 1);
+    await write(`\x1b[H\x1b[2J\x1b[3J${A}~ $ `);
+    expect(marked()).toEqual([]);
+  });
+});
+
+describe("jumping between prompts", () => {
+  const block = (cmd: string) => `${cmd}\r\n${C}${"line\r\n".repeat(12)}${A}${E(cmd)}~ $ `;
+  const top = () => term.buffer.active.getLine(term.buffer.active.viewportY)?.translateToString(true);
+
+  beforeEach(async () => {
+    // An unopened terminal has no viewport to scroll, so move the buffer's view directly.
+    const { buffer } = (term as unknown as { _core: { _bufferService: { buffer: { ydisp: number; ybase: number } } } })._core._bufferService;
+    vi.spyOn(term, "scrollToLine").mockImplementation((line) => { buffer.ydisp = Math.min(line, buffer.ybase); });
+    vi.spyOn(term, "scrollToBottom").mockImplementation(() => { buffer.ydisp = buffer.ybase; });
+    await write(`${A}~ $ ${block("one")}${block("two")}${block("three")}`);
+  });
+
+  it("scrolls to the previous and the next one", () => {
+    jumpPrompt("prev");
+    expect(top()).toBe("~ $ three");
+    jumpPrompt("prev");
+    expect(top()).toBe("~ $ two");
+    jumpPrompt("next");
+    expect(top()).toBe("~ $ three");
+  });
+
+  it("returns to the end after the last one", () => {
+    jumpPrompt("prev");
+    jumpPrompt("next");
+    jumpPrompt("next");
+    expect(term.buffer.active.viewportY).toBe(term.buffer.active.baseY);
+  });
+
+  it("does nothing in a full-screen program", async () => {
+    await write("\x1b[?1049h");
+    const decorate = vi.spyOn(term, "registerDecoration");
+    jumpPrompt("prev");
+    expect(decorate).not.toHaveBeenCalled();
+  });
+
+  it("says so once when the shell marks no prompts", async () => {
+    await write("\x1bc");
+    jumpPrompt("prev");
+    jumpPrompt("prev"); // a held key repeats
+    expect(get(toasts).map((t) => t.message)).toEqual(["No prompts to jump to here"]);
   });
 });
