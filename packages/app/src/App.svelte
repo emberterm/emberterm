@@ -127,6 +127,7 @@
     const action = shortcutFor(e);
     if (!action) return;
     e.preventDefault();
+    if (settingsOpen) return; // it is modal: nothing behind it reacts to keys
     switch (action) {
       case "palette": paletteOpen = !paletteOpen; break;
       case "newTab": openNewTab(); break;

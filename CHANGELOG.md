@@ -12,6 +12,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- **Settings and the keyboard:** opening Settings moves the keyboard into it, and closing it returns to the pane you were in. Before, your typing went to the shell behind it and Escape did nothing until you clicked inside. Tab stays inside, and window shortcuts such as new tab wait until Settings is closed. (#112)
 - **Settings that could not be saved:** the control goes back to its old value and a message says why. Most settings showed nothing. (#113)
 - **Main buttons:** the text is black or white, whichever reads better on the theme's accent color. It was always white. (#113)
 - Git Bash, WSL and zsh now report a folder whose name contains `#`, `?` or a line break as a valid `file:` URL, so other terminals and tools that read OSC 7 no longer cut it short (#103).

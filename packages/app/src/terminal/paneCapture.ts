@@ -23,6 +23,6 @@ export function attachPaneCapture(term: Terminal, sessionId: string): void {
     return false;
   });
   // buffer.normal, not .active: a full-screen program must not hide the last command.
-  registerPaneCapture(sessionId, { capture: (busy) => marks.capture(term.buffer.normal, busy) });
+  registerPaneCapture(sessionId, { capture: (busy) => marks.capture(term.buffer.normal, busy), focus: () => term.focus() });
   term.textarea?.addEventListener("focus", () => setFocusedPane(sessionId));
 }

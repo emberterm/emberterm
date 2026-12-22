@@ -1,4 +1,4 @@
-// "Copy last command + output": the panes that can be copied, which one has focus, and the copy
+// "Copy last command + output": the open panes, which one has focus, and the copy
 // itself (header, mask, clipboard, toast). Extraction and formatting live in terminal/lastOutput.ts.
 import { get } from "svelte/store";
 import { profileList, sessionBusy } from "../ipc/client.js";
@@ -9,6 +9,7 @@ import { redactSecrets } from "../utils/redact.js";
 
 export interface PaneCapture {
   capture(busy: boolean): Capture;
+  focus(): void;
 }
 
 const panes = new Map<string, PaneCapture>();
@@ -32,6 +33,11 @@ export function setFocusedPane(sessionId: string): void {
 export function targetSession(tab: { sessionId: string; splitSessionId?: string } | null, focusedId: string | null): string | null {
   if (!tab) return null;
   return focusedId && (focusedId === tab.sessionId || focusedId === tab.splitSessionId) ? focusedId : tab.sessionId;
+}
+
+/** Gives the keyboard back to the terminal that had it, once a window over it closes. */
+export function focusCurrentPane(): void {
+  panes.get(targetSession(get(activeTab), focused) ?? "")?.focus();
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
