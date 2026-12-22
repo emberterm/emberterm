@@ -322,14 +322,14 @@
     flex-direction: column;
     width: 100vw;
     height: 100vh;
-    background: var(--bg, #0d1117);
-    color: var(--fg, #e6edf3);
+    background: var(--bg, #16120f);
+    color: var(--fg, #efe6dd);
     font-family: system-ui, sans-serif;
     overflow: hidden;
   }
   /* isolation:isolate creates a stacking context so tab-pane children
      cannot visually or event-wise escape above the title bar / status bar. */
   .terminal-area { flex: 1; min-height: 0; position: relative; isolation: isolate; }
-  .splash { display: flex; align-items: center; justify-content: center; height: 100%; color: var(--fg-muted, #7d8590); font-size: 14px; }
-  .splash.error { color: var(--red, #f85149); }
+  .splash { display: flex; align-items: center; justify-content: center; height: 100%; color: var(--fg-muted, #a39487); font-size: 14px; }
+  .splash.error { color: var(--red, #ff7a6b); }
 </style>

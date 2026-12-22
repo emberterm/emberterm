@@ -82,7 +82,7 @@ Create a JSON file following the VS Code color reference. The keys EmberTerm rea
 }
 ```
 
-Keys not present fall back to safe defaults (the Ember Dark values), so a theme only needs the ones
+Keys not present fall back to safe dark defaults (the values above), so a theme only needs the ones
 it wants to change. `tokenColors` and everything else in the file is ignored.
 
 ## CSS Variables
