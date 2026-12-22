@@ -1,4 +1,4 @@
-/** Window-level shortcuts: the single source for the key handler and the Keymap page. */
+/** Window-level shortcuts: the single source for the key handler and the Keyboard page. */
 export type ShortcutAction =
   | "newTab"
   | "closeTab"

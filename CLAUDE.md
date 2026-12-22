@@ -63,6 +63,7 @@ packages/app/src/
     update.ts            ← the one updater instance (state outlives the Settings panel, so a download survives closing it)
     sessionSnapshot.ts   ← tabs → SavedSession (session.json shape)
     terminalConfigStore.ts
+    savedValue.ts        ← a store and where it is saved: a change shows at once and goes back, with a toast, if saving fails
     gitStatus.ts         ← git info for the status bar: one lookup per folder at a time, one follow-up for a burst; followGit refreshes when a pane of the active tab is back at a prompt
     paneBusy.ts          ← per-pane "command running" from OSC 133, not reactive (onPaneIdle tells which pane went idle)
   session/
@@ -93,7 +94,7 @@ packages/app/src/
   utils/
     osc.ts               ← parseOsc7, parseOsc52, parseOsc133
     redact.ts            ← redactSecrets: masks bearer tokens, key=value secrets, known prefixes, long mixed runs (git hashes kept)
-    shortcuts.ts         ← window-level shortcuts: single source for the key handler and Keymap page
+    shortcuts.ts         ← window-level shortcuts: single source for the key handler and Settings → Keyboard
     tabLabel.ts, fontFamily.ts, clock.ts, bell.ts, warnings.ts
     history.ts           ← which commands are kept for restore (10 per pane, no leading space, no secret-looking text)
     menuPosition.ts, portal.ts   ← context menus stay on screen and paint above the status bar
@@ -104,12 +105,14 @@ packages/app/src/
     TabMenu.svelte       ← tab right-click menu: duplicate, move, close (rename is a double-click on the title)
     tabDrop.ts           ← drag-to-reorder: which half of a tab the pointer is over decides before/after
   palette/CommandPalette.svelte ← Ctrl+Shift+P: tabs, profiles, splits, themes, Preview Markdown file
-  settings/              ← SettingsPanel, Appearance/Terminal/Keymap/About, ThemeEditor, ProfileEditor, NumberStepper;
+  settings/              ← SettingsPanel (the frame: pages, search, Escape order, unsaved profile edits), items.ts (every setting as data: pages and
+                           search results are both drawn from it), SettingGroups → SettingItem (item → its control) → SettingRow; Switch, Segmented,
+                           NumberStepper, FontPicker, ThemePicker, ThemeImport, ProfileEditor, profileSettings.svelte.ts, AboutSettings, UpdateSection;
                            UpdateView (the update card, props only), ReleaseNotes (accordion), NotesMarkdown (sanitized, http(s) links only)
   welcome/WelcomeScreen.svelte  ← first-launch onboarding
   preview/               ← Markdown preview panel (lazy chunk): PreviewColumn/Panel/Body/Divider.svelte; markdown.ts (marked + DOMPurify → sanitized fragment),
                            links.ts, images.ts, slug.ts, highlight.ts (highlight.js subset), poller.ts (live reload), catCommand.ts, previewState.ts, layout.ts, format.ts, errors.ts
-  theme/                 ← tokens.ts, vscode-import.ts, store.ts, font/padding/theme config, themes/ (7 built-in)
+  theme/                 ← tokens.ts, vscode-import.ts, contrast.ts (black or white text on the accent: --accent-fg), store.ts, font/padding/theme config, themes/ (7 built-in)
 
 packages/ui/src/lib/     ← Btn, Badge, Kbd, SplitContainer (barrel: index.ts)
 ```

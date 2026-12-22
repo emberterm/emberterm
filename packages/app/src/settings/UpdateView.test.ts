@@ -178,6 +178,15 @@ describe("UpdateView: installing", () => {
 });
 
 describe("UpdateView: where the card sits", () => {
+  it("leaves focus in a search box the user is typing in", async () => {
+    const search = document.createElement("input");
+    host.appendChild(search);
+    search.focus();
+    show(available());
+    await new Promise((r) => setTimeout(r));
+    expect(document.activeElement).toBe(search);
+  });
+
   it("moves focus to the card's title when an update appears, so a screen reader announces it", async () => {
     show(available());
     await vi.waitFor(() => expect(document.activeElement).toBe(host.querySelector(".title")));

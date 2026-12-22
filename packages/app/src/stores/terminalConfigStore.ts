@@ -1,5 +1,6 @@
 import { writable, get } from "svelte/store";
 import { configGet, configUpdate } from "../ipc/client.js";
+import { savedValue } from "./savedValue.js";
 
 export interface TerminalConfig {
   /** "block" | "bar" | "underline" */
@@ -30,6 +31,23 @@ const DEFAULTS: TerminalConfig = {
 
 export const terminalConfig = writable<TerminalConfig>({ ...DEFAULTS });
 
+const saved = savedValue(terminalConfig, (c) =>
+  configUpdate({
+    appearance: {
+      cursor_style: c.cursorStyle,
+      cursor_blink: c.cursorBlink,
+      bold_in_bright: c.boldInBright,
+    },
+    behavior: {
+      scrollback_lines: c.scrollbackLines,
+      confirm_close_running: c.confirmCloseRunning,
+      bell_sound: c.bellSound,
+      osc52_clipboard: c.osc52Clipboard,
+      preview_on_cat: c.previewOnCat,
+    },
+  }),
+);
+
 /** Pull terminal settings from the persisted config and sync into the store. */
 export async function loadTerminalConfig(): Promise<void> {
   try {
@@ -49,7 +67,7 @@ export async function loadTerminalConfig(): Promise<void> {
     };
     const a = cfg?.appearance;
     const b = cfg?.behavior;
-    terminalConfig.set({
+    saved.load({
       cursorStyle: a?.cursor_style ?? DEFAULTS.cursorStyle,
       cursorBlink: a?.cursor_blink ?? DEFAULTS.cursorBlink,
       boldInBright: a?.bold_in_bright ?? DEFAULTS.boldInBright,
@@ -64,26 +82,7 @@ export async function loadTerminalConfig(): Promise<void> {
   }
 }
 
-/**
- * Update one or more terminal settings, apply immediately (live preview),
- * and persist to config.toml in the background.
- */
-export async function updateTerminalConfig(patch: Partial<TerminalConfig>): Promise<void> {
-  const updated = { ...get(terminalConfig), ...patch };
-  terminalConfig.set(updated);
-
-  await configUpdate({
-    appearance: {
-      cursor_style: updated.cursorStyle,
-      cursor_blink: updated.cursorBlink,
-      bold_in_bright: updated.boldInBright,
-    },
-    behavior: {
-      scrollback_lines: updated.scrollbackLines,
-      confirm_close_running: updated.confirmCloseRunning,
-      bell_sound: updated.bellSound,
-      osc52_clipboard: updated.osc52Clipboard,
-      preview_on_cat: updated.previewOnCat,
-    },
-  });
+/** Update one or more terminal settings: applied at once, put back if saving fails. */
+export function updateTerminalConfig(patch: Partial<TerminalConfig>): Promise<void> {
+  return saved.update({ ...get(terminalConfig), ...patch });
 }

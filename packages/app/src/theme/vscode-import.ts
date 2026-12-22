@@ -1,3 +1,5 @@
+import { readableOn } from "./contrast.js";
+
 export interface VsCodeTheme {
   name: string;
   type: "dark" | "light";
@@ -97,6 +99,7 @@ export function vscodeToTheme(vsc: VsCodeTheme, id?: string): EmberTheme {
       "--fg-muted": tabInactiveFg,
       "--fg-dim": fgDim,
       "--accent": accent,
+      "--accent-fg": readableOn(accent, bgElev),
       "--accent-soft": accentSoft,
       "--accent-glow": accentGlow,
       "--danger": danger,

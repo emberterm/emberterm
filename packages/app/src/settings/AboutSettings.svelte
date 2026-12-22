@@ -2,16 +2,12 @@
   import { onMount } from "svelte";
   import { getVersion } from "@tauri-apps/api/app";
   import { openUrl } from "@tauri-apps/plugin-opener";
-  import UpdateView from "./UpdateView.svelte";
-  import { updateState, checkForUpdate, installUpdate, dismissUpdate, refreshBusyTabs } from "../stores/update.js";
-
-  const REPO = "https://github.com/emberterm/emberterm";
+  import UpdateSection from "./UpdateSection.svelte";
+  import { ISSUES_URL, REPO_URL } from "./links.js";
 
   let version = $state("");
 
   onMount(async () => {
-    // The card's "N tabs have a program running" is read when About is shown, not kept live.
-    refreshBusyTabs().catch(console.error);
     try { version = await getVersion(); } catch { /* shown without a version */ }
   });
 
@@ -41,14 +37,14 @@
 
   <section class="section">
     <h4>Updates</h4>
-    <UpdateView state={$updateState} onCheck={checkForUpdate} onInstall={installUpdate} onDismiss={dismissUpdate} />
+    <UpdateSection />
   </section>
 
   <section class="section">
     <h4>Links</h4>
     <ul class="links">
-      <li><a href={REPO} onclick={(e) => open(e, REPO)}>Source code on GitHub</a></li>
-      <li><a href="{REPO}/issues" onclick={(e) => open(e, `${REPO}/issues`)}>Report a problem or request a feature</a></li>
+      <li><a href={REPO_URL} onclick={(e) => open(e, REPO_URL)}>Source code on GitHub</a></li>
+      <li><a href={ISSUES_URL} onclick={(e) => open(e, ISSUES_URL)}>Report a problem or request a feature</a></li>
     </ul>
   </section>
 
@@ -61,7 +57,7 @@
 </div>
 
 <style>
-  .about { display: flex; flex-direction: column; gap: 20px; max-width: 520px; }
+  .about { display: flex; flex-direction: column; gap: 20px; max-width: 560px; padding-top: 16px; }
 
   .hero { display: flex; align-items: center; gap: 16px; }
 
@@ -74,10 +70,8 @@
 
   h4 {
     margin: 0;
-    font-size: 11px;
+    font-size: 13px;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
     color: var(--fg-muted);
   }
 
@@ -87,5 +81,4 @@
 
   a { color: var(--accent); text-decoration: none; font-size: 13px; }
   a:hover { text-decoration: underline; }
-  a:focus-visible { outline: 2px solid var(--accent-glow); outline-offset: 2px; border-radius: 2px; }
 </style>

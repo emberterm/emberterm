@@ -6,6 +6,8 @@
     size?: "sm" | "md";
     disabled?: boolean;
     type?: "button" | "submit" | "reset";
+    /** Accessible name, for a button whose text alone is ambiguous ("Edit" in a list). */
+    label?: string;
     onclick?: (e: MouseEvent) => void;
     onfocus?: (e: FocusEvent) => void;
     children: Snippet;
@@ -16,6 +18,7 @@
     size = "md",
     disabled = false,
     type = "button",
+    label,
     onclick,
     onfocus,
     children,
@@ -25,6 +28,7 @@
 <button
   {type}
   {disabled}
+  aria-label={label}
   class="btn btn-{variant} btn-{size}"
   onclick={onclick}
   onfocus={onfocus}
@@ -57,8 +61,9 @@
   /* Variants */
   .btn-primary {
     background: var(--accent, #FF6B35);
-    border: none;
-    color: white;
+    border: 1px solid transparent;
+    color: var(--accent-fg, white);
+    font-weight: 500;
   }
 
   .btn-primary:hover:not(:disabled) { opacity: 0.88; }
@@ -66,12 +71,11 @@
   .btn-ghost {
     background: transparent;
     border: 1px solid var(--border, #30363d);
-    color: var(--fg-muted, #7d8590);
+    color: var(--fg, #e6edf3);
   }
 
   .btn-ghost:hover:not(:disabled) {
-    color: var(--fg, #e6edf3);
-    background: rgba(255, 255, 255, 0.04);
+    background: color-mix(in srgb, var(--fg, #e6edf3) 8%, transparent);
   }
 
   .btn-danger {

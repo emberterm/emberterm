@@ -1,5 +1,6 @@
 import { writable, get } from "svelte/store";
 import { configGet, configUpdate } from "../ipc/client.js";
+import { savedValue } from "../stores/savedValue.js";
 
 export interface FontConfig {
   fontFamily: string;
@@ -16,6 +17,11 @@ const DEFAULTS: FontConfig = {
 
 export const fontConfig = writable<FontConfig>({ ...DEFAULTS });
 
+const saved = savedValue(fontConfig, (c) =>
+  // Keys must be snake_case — serde serializes Rust struct fields without renaming.
+  configUpdate({ appearance: { font_family: c.fontFamily, font_size: c.fontSize, line_height: c.lineHeight } }),
+);
+
 /** Pull font settings from the persisted config and sync into the store. */
 export async function loadFontConfig(): Promise<void> {
   try {
@@ -24,7 +30,7 @@ export async function loadFontConfig(): Promise<void> {
     };
     const a = cfg?.appearance;
     if (a) {
-      fontConfig.set({
+      saved.load({
         fontFamily: a.font_family ?? DEFAULTS.fontFamily,
         fontSize: a.font_size ?? DEFAULTS.fontSize,
         lineHeight: a.line_height ?? DEFAULTS.lineHeight,
@@ -35,19 +41,7 @@ export async function loadFontConfig(): Promise<void> {
   }
 }
 
-/**
- * Update one or more font settings, apply them to the store immediately (live
- * preview), and persist to config.toml in the background.
- */
-export async function updateFontConfig(patch: Partial<FontConfig>): Promise<void> {
-  const updated = { ...get(fontConfig), ...patch };
-  fontConfig.set(updated);
-  // Keys must be snake_case — serde serializes Rust struct fields without renaming.
-  await configUpdate({
-    appearance: {
-      font_family: updated.fontFamily,
-      font_size: updated.fontSize,
-      line_height: updated.lineHeight,
-    },
-  });
+/** Update one or more font settings: applied at once, put back if saving fails. */
+export function updateFontConfig(patch: Partial<FontConfig>): Promise<void> {
+  return saved.update({ ...get(fontConfig), ...patch });
 }
