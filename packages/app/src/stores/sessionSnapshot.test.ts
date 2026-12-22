@@ -5,7 +5,7 @@ import { splitPane, setRatio, type Pane } from "../terminal/paneTree.js";
 
 const pane = (over: Partial<Pane> = {}): Pane => ({ kind: "pane", sessionId: "s", ...over });
 const tab = (over: Partial<Tab>): Tab => ({
-  id: "t", panes: pane(), title: "bash", customTitle: false,
+  id: "t", panes: pane(), focusedId: "s", title: "bash", customTitle: false,
   isActive: false, hasUnread: false, isBusy: false, ...over,
 });
 

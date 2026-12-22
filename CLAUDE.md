@@ -82,25 +82,26 @@ packages/app/src/
     sshPane.ts           ← panes that run ssh: "Press Enter to connect" after a restore or a lost connection (exit 255, or -1 on Windows), one id over several connections
     restore.ts           ← restore: starts every saved pane at once, then adds the tabs in saved order (split, title, history)
     confirmClose.ts      ← whether closing a tab needs a confirmation
-    closePanes.ts        ← closes a tab, or one pane; a shell that exits takes its tab along only if it is the main pane
+    closePanes.ts        ← closes a tab, or one pane (by the user or because its shell ended); the tab goes with its last pane
+    focusedPane.ts       ← splits the focused pane (its shell and folder, refused when a half would be under 20x5) and moves the focus to a neighbour
     closeWindow.ts       ← quit after the last tab closes
     duplicateTab.ts      ← where a duplicated tab goes (right after its source)
     nonces.ts            ← per-session secret that authenticates OSC 133;E command marks
     busyTabs.ts          ← how many tabs have a program running (the update card's restart warning)
     previewActions.ts    ← open the preview: from a path in the output, the file dialog, the palette/shortcut, or a cat command (opt-in)
     notify.ts            ← a pane wants the user: nothing, ring, badge or desktop notification by where the pane is; bell and long-command rules, 5 s limit per pane, jump, clearing
-    copyLast.ts          ← "Copy last command + output": pane registry, focused pane (focusCurrentPane gives it the keyboard back), header, masking, clipboard, toast; jumpPrompt for the prompt shortcuts
+    copyLast.ts          ← "Copy last command + output": pane registry, pane sizes, focusCurrentPane (gives the focused pane the keyboard back), header, masking, clipboard, toast; jumpPrompt for the prompt shortcuts
   terminal/
     Grid.svelte          ← xterm.js Terminal per session; OSC 7/133/52, title, bell, find, context menu
     TabPane.svelte       ← one tab: its Grids in one flat list, placed by rectangle, with the dividers and the preview column
     PaneDivider.svelte   ← the bar between two panes: drag or arrow keys
     paneTree.ts          ← pure: a tab's panes as a tree (Pane | Split): list, find, split, remove, patch, move a divider
-    paneLayout.ts        ← pure: that tree → a CSS rectangle per pane and divider, and the pointer → ratio of a drag
+    paneLayout.ts        ← pure: that tree → a CSS rectangle per pane and divider, the pointer → ratio of a drag, the neighbour on a side, and whether a pane is big enough to split
     FindBar.svelte, TermMenu.svelte   ← scrollback search, right-click menu
-    termKeys.ts          ← copy / paste / find key chords
+    termKeys.ts          ← copy / paste / find key chords; which app shortcuts a program gets instead
     outputSink.ts        ← per-session byte sink (buffers until Grid attaches)
     ptySizer.ts          ← tells the PTY the grid size: skips a size already sent, throttles a drag; a hidden tab is not resized until it is shown
-    webglRenderer.ts     ← WebGL for the shown pane, kept for the 6 most recently shown (the webview allows ~16 contexts); DOM renderer otherwise
+    webglRenderer.ts     ← WebGL for the shown pane, kept for 8 panes (the webview allows ~16 contexts), never taken from one on screen; DOM renderer otherwise
     links.ts             ← http(s) links go through the opener plugin, nothing else
     previewLinks.ts      ← xterm link provider: Ctrl+click on a .md name in the output
     lastOutput.ts        ← pure: rows between prompt marks → last command's lines, split command, cap (300), format
@@ -304,12 +305,12 @@ Folder, busy state, title, bell and clipboard come from xterm.js handlers (`util
 - A user-editable file that fails to parse is moved aside (`*.broken-<ts>`) at startup and reported as a toast; while the app runs it is left alone and saves are refused
 - Svelte reactivity trap: props that resolve through the `$tabs` store re-run any effect that reads them; read them with `untrack` or through a `$derived`
 - xterm swallows Tab and Ctrl+V; terminal-scoped keys are handled in `Grid.svelte`'s custom key handler, window-level ones in `utils/shortcuts.ts`
-- `Tab.panes` (`terminal/paneTree.ts`) is the only place a tab's panes live, with the profile, folder and history of each. The first one is the main pane: it gives the tab its title and folder. Render panes only as the flat list in `TabPane.svelte`, keyed by session id: nesting containers after the tree would remount a terminal when the tree around it changes
+- `Tab.panes` (`terminal/paneTree.ts`) is the only place a tab's panes live, with the profile, folder and history of each. `Tab.focusedId` names the pane with the keyboard; it gives the tab its title, shell and folder, so change either only through the updaters in `stores/app.ts`. Only the Grid of that pane takes keyboard focus. Render panes only as the flat list in `TabPane.svelte`, keyed by session id: nesting containers after the tree would remount a terminal when the tree around it changes
 - A split tab is saved twice in `session.json`: `layout` is the whole tree with the divider positions, and `pane` / `split` are its first two panes, so EmberTerm up to 1.5.1 can still open the file. Loading prefers `layout`. Whatever is stripped from a saved pane (command history in a workspace) must be stripped from both
 - The Markdown preview is a column next to a stable `.terminals` wrapper in `TabPane.svelte`: the terminals must never remount (they would lose their scrollback) when it opens or closes. Its state (`Tab.preview`) is not saved in `session.json`
 - Markdown from a file is untrusted: it only becomes DOM through `renderMarkdown` (DOMPurify, returns a fragment, no `{@html}`), remote images are replaced by a note, and the CSP is unchanged. Terminal output can forge paths and folders, so `preview.rs` and `preview_path.rs` never read a network path (SMB auth leaks the NTLM hash) except `\\wsl.localhost\`
 - An update never installs or restarts without the user's second click (Install on the card): `createUpdater.check()` stops at `available`, and only `install()` downloads. The in-between notes come from `releases_fetch` after the card shows, and a failure there must never block installing
-- Tab panes hide with `visibility: hidden`, never `display: none`: xterm's ResizeObserver would measure 0-width cells and corrupt full-screen programs. A hidden pane is also moved off screen (`transform`, so its layout size stays): xterm pauses rendering only when its IntersectionObserver sees the terminal leave the viewport, and that ignores `visibility`. WebGL is attached when a pane is shown and kept for the 6 most recently shown panes (`terminal/webglRenderer.ts`), well under the webview's ~16 contexts
+- Tab panes hide with `visibility: hidden`, never `display: none`: xterm's ResizeObserver would measure 0-width cells and corrupt full-screen programs. A hidden pane is also moved off screen (`transform`, so its layout size stays): xterm pauses rendering only when its IntersectionObserver sees the terminal leave the viewport, and that ignores `visibility`. WebGL is attached when a pane is shown and kept for 8 panes, the most recently shown first (`terminal/webglRenderer.ts`), well under the webview's ~16 contexts
 - Command history rides on the hook's `OSC 133;E` mark (percent-encoded, with the session nonce, so a mark a program printed itself is ignored). `utils/history.ts` drops commands that start with a space, span lines, or look like secrets
 - An SSH pane has `profile_id: "ssh:<name>"` and no profile file: `pickProfile` makes one up, and Rust builds the command itself, so `session.json` can only name a host, never a command. Its folder (OSC 7) is dropped in `setPaneCwd` and its files are not previewed, because the same path can exist on this computer. Restoring one must never connect
 - People may share a workspace file, so `workspaces.rs` drops command history when it writes one and when it reads one, and it must never hold a command to run. Opening one takes the same path as session restore (network folders refused, missing profile → default, SSH panes wait for Enter). An id from the frontend is only compared with the files that are there, never made into a path

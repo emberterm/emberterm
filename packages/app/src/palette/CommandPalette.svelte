@@ -136,7 +136,7 @@
       });
     }
 
-    // Splitting needs a choice of shell too; the keyboard shortcuts always use the default one.
+    // Splitting needs a choice of shell too; the keyboard shortcuts use the focused pane's.
     for (const [direction, verb] of [["horizontal", "side by side"], ["vertical", "stacked"]] as const) {
       const targets = [
         ...profiles.map((p) => ({ id: p.id, name: p.name })),

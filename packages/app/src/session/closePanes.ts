@@ -2,7 +2,7 @@ import { get } from "svelte/store";
 import { sessionClose } from "../ipc/client.js";
 import { closePane, removeTab, tabs } from "../stores/app.js";
 import { removeOutputSink } from "../terminal/outputSink.js";
-import { findPane, listPanes, mainPane } from "../terminal/paneTree.js";
+import { findPane, listPanes } from "../terminal/paneTree.js";
 import { closeWindowWhenEmpty } from "./closeWindow.js";
 
 const tabById = (tabId: string) => get(tabs).find((t) => t.id === tabId);
@@ -25,15 +25,10 @@ export async function closeTab(tabId: string): Promise<void> {
   if (get(tabs).length === 0) await closeWindowWhenEmpty().catch(console.error);
 }
 
-/** Closes a pane that is not its tab's main pane. */
+/** Closes a pane, by the user or because its shell ended; the tab goes with its last pane. */
 export async function endPane(sessionId: string): Promise<void> {
+  const tab = get(tabs).find((t) => findPane(t.panes, sessionId));
+  if (tab?.panes.kind === "pane") return closeTab(tab.id);
   await endSession(sessionId);
   closePane(sessionId);
-}
-
-/** A shell ended: its tab goes with the main pane, any other pane goes alone. */
-export async function paneExited(sessionId: string): Promise<void> {
-  const tab = get(tabs).find((t) => findPane(t.panes, sessionId));
-  if (!tab) return;
-  await (mainPane(tab.panes).sessionId === sessionId ? closeTab(tab.id) : endPane(sessionId));
 }

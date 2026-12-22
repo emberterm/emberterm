@@ -28,3 +28,10 @@ export function pickProfile(
     profiles[0]
   );
 }
+
+export const shellBasename = (path: string): string => (path.split(/[\\/]/).pop() ?? path).replace(/\.exe$/i, "");
+
+/** What a pane is called until its shell sets a title. */
+export function describeProfile(profile: Profile | undefined): { profileId?: string; title: string; shell: string } {
+  return { profileId: profile?.id, title: profile?.name || "Shell", shell: profile ? shellBasename(profile.shell) : "" };
+}

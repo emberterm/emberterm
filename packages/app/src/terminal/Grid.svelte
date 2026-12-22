@@ -13,7 +13,7 @@
   import { fontConfig } from "../theme/fontStore.js";
   import { getOutputSink } from "./outputSink.js";
   import { openExternalLink } from "./links.js";
-  import { showWithWebgl, dropWebgl } from "./webglRenderer.js";
+  import { showWithWebgl, hideWebgl, dropWebgl } from "./webglRenderer.js";
   import { createPtySizer, type PtySizer } from "./ptySizer.js";
   import { terminalConfig } from "../stores/terminalConfigStore.js";
   import { terminalPadding } from "../theme/paddingStore.js";
@@ -21,8 +21,8 @@
   import { markPaneBusy, forgetPane } from "../stores/paneBusy.js";
   import { getPaneNonce, forgetPaneNonce } from "../session/nonces.js";
   import { connectSshPane, forgetSshPane, isWaiting, keepsPane } from "../session/sshPane.js";
-  import { pushToast } from "../stores/app.js";
-  import { isCopyChord, isPasteChord, isFindChord, isShiftEnter, SHIFT_ENTER, IS_MAC } from "./termKeys.js";
+  import { activePaneIds, pushToast } from "../stores/app.js";
+  import { isCopyChord, isPasteChord, isFindChord, isShiftEnter, keyGoesToProgram, SHIFT_ENTER, IS_MAC } from "./termKeys.js";
   import { shortcutFor } from "../utils/shortcuts.js";
   import { playBell } from "../utils/bell.js";
   import { registerPreviewLinks } from "./previewLinks.js";
@@ -37,6 +37,8 @@
   interface Props {
     sessionId: string;
     active: boolean;
+    /** This pane has the keyboard: the focused one of the shown tab. */
+    focused: boolean;
     onExit?: (code: number) => void;
     onResize?: (cols: number, rows: number) => void;
     onCwd?: (cwd: string) => void;
@@ -45,7 +47,7 @@
     onPreview?: (rawPath: string) => void;
   }
 
-  let { sessionId, active, onExit, onResize, onCwd, onCommand, onTitle, onPreview }: Props = $props();
+  let { sessionId, active, focused, onExit, onResize, onCwd, onCommand, onTitle, onPreview }: Props = $props();
 
   // ── Terminal instance ────────────────────────────────────────────────────
 
@@ -53,6 +55,7 @@
   // Props resolve through the $tabs each-item, so reading them directly in an effect re-runs it on
   // every tab update. $derived memoises primitives: effects below re-run only on a real change.
   const paneActive = $derived(active);
+  const paneFocused = $derived(focused);
   const paneSession = $derived(sessionId);
   let term = $state<Terminal | undefined>(undefined);
   /** Exposed so the font-change effect can call fitAddon.fit() after resize. */
@@ -134,9 +137,7 @@
         // App shortcuts must reach the window handler; xterm would otherwise consume Tab
         // (so Ctrl+Tab never switched tabs) by sending it to the shell.
         const action = shortcutFor(e);
-        // A full-screen program (vim, less) has no prompts to jump between, so it gets those keys.
-        const jump = action === "prevPrompt" || action === "nextPrompt";
-        if (action) return jump && t.buffer.active.type === "alternate";
+        if (action) return keyGoesToProgram(action, { fullScreen: t.buffer.active.type === "alternate", split: get(activePaneIds).includes("|") });
         // Paste is left to the browser's own paste event, which xterm turns into (bracketed)
         // input; xterm would otherwise send Ctrl+V to the shell as a literal ^V.
         if (isPasteChord(e)) return false;
@@ -259,24 +260,29 @@
     // scrollback can only be set at construction time in xterm.js — new sessions pick it up.
   });
 
+  // A pre effect: on a tab switch every pane of the old tab must be marked hidden before the first
+  // one of the new tab (an ordinary effect) asks for a context.
+  $effect.pre(() => {
+    const t = term;
+    if (paneActive && t) return () => hideWebgl(t);
+  });
+
   // WebGL for the shown tab and the few shown last (see webglRenderer.ts); a hidden tab does not
   // render either way, since TabPane moves it off screen.
   $effect(() => {
-    if (!paneActive || !term || !fa) return;
-    showWithWebgl(term);
+    const t = term;
+    if (!paneActive || !t || !fa) return;
+    showWithWebgl(t);
     // WebGL rounds cells to whole device pixels, so the grid size can change: re-fit, tell the PTY.
     fa.fit();
-    ptySizer?.flush(term.cols, term.rows);
-    untrack(() => onResize)?.(term.cols, term.rows);
+    ptySizer?.flush(t.cols, t.rows);
   });
 
-  // Focus the terminal when this tab becomes active.
-  // Also call fit() in case the window was resized while this tab was hidden.
+  // After the effect above, which fits: the size reported to the status bar is the final one.
   $effect(() => {
-    if (paneActive && term) {
-      term.focus();
-      fa?.fit();
-    }
+    if (!paneFocused || !term) return;
+    term.focus();
+    untrack(() => onResize)?.(term.cols, term.rows);
   });
 
   /** The new connection draws on an empty screen from the top, so what is there moves into the scrollback. */

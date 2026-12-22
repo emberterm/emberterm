@@ -6,7 +6,7 @@ import { get } from "svelte/store";
 const save = vi.hoisted(() => vi.fn());
 vi.mock("../ipc/client.js", () => ({ workspaceSave: save, profileList: vi.fn(async () => []), sessionBusy: vi.fn() }));
 
-import { addTab, setPaneCwd, setTabSplit, tabs, toasts } from "../stores/app.js";
+import { addTab, setPaneCwd, addPane, setFocusedPane, tabs, toasts } from "../stores/app.js";
 import SaveWorkspace from "./SaveWorkspace.svelte";
 
 let host: HTMLElement;
@@ -29,7 +29,8 @@ beforeEach(() => {
   tabs.set([]);
   const id = addTab("s1", "bash", "bash", "gitbash");
   setPaneCwd("s1", "/d/payments-api");
-  setTabSplit(id, "s2", "vertical", "pwsh");
+  addPane("s1", "vertical", { sessionId: "s2", profileId: "pwsh" });
+  setFocusedPane("s1");
   addTab("s3", "claude", "bash", "gitbash");
   host = document.body.appendChild(document.createElement("div"));
   app = mount(SaveWorkspace, { target: host, props: { onClose } });

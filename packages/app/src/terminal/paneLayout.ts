@@ -60,3 +60,42 @@ export function ratioAt(divider: PlacedDivider, box: Box, clientX: number, clien
     ? (clientX - box.left - px(area.left, box.width)) / px(area.width, box.width)
     : (clientY - box.top - px(area.top, box.height)) / px(area.height, box.height);
 }
+
+export type PaneDirection = "left" | "right" | "up" | "down";
+
+/** The pane that touches this side of a pane; of several, the one that shares the longest edge. */
+export function paneTowards(root: PaneNode, sessionId: string, direction: PaneDirection): string | null {
+  // Only what touches what matters, so any size does, as long as no pane in it is thinner than a divider.
+  const px = (l: Length) => l.pct * 1e4 + l.px;
+  const sideways = direction === "left" || direction === "right";
+  const boxes = layoutPanes(root).panes.map(({ pane, rect: { left, top, width, height } }) => {
+    const [along, size, across, breadth] = (sideways ? [left, width, top, height] : [top, height, left, width]).map(px);
+    return { id: pane.sessionId, start: along, end: along + size, from: across, to: across + breadth };
+  });
+  const own = boxes.find((b) => b.id === sessionId);
+  if (!own) return null;
+  const forward = direction === "right" || direction === "down";
+  let best: { id: string; shared: number } | null = null;
+  for (const b of boxes) {
+    const gap = forward ? b.start - own.end : own.start - b.end;
+    const shared = Math.min(b.to, own.to) - Math.max(b.from, own.from);
+    // Half a pixel of slack: rounding must not decide between two equal edges.
+    if (Math.abs(gap - DIVIDER_PX) < 1 && shared > (best?.shared ?? 0) + 0.5) best = { id: b.id, shared };
+  }
+  return best?.id ?? null;
+}
+
+/** A terminal's grid, and its size in pixels with (`width`) and without (`gridWidth`) the padding around it. */
+export interface PaneSize { cols: number; rows: number; width: number; height: number; gridWidth: number; gridHeight: number }
+
+const MIN_COLS = 20;
+const MIN_ROWS = 5;
+
+/** Whether both halves of a pane would still be a usable terminal. */
+export function fitsSplit(s: PaneSize, direction: SplitDirection): boolean {
+  const [size, grid, cells, min] = direction === "horizontal"
+    ? [s.width, s.gridWidth, s.cols, MIN_COLS]
+    : [s.height, s.gridHeight, s.rows, MIN_ROWS];
+  const half = (size - DIVIDER_PX) / 2 - (size - grid);
+  return Math.floor((half * cells) / grid) >= min;
+}

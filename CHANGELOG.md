@@ -6,6 +6,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- **More than two panes per tab:** Ctrl+Shift+\ and Ctrl+Shift+- split the pane you are in, with its shell and folder, as often as both halves keep at least 20 columns and 5 rows. The command palette still offers every shell. Ctrl+Alt+arrows (Cmd+Alt on macOS) move between panes; in a tab with one pane those keys go to the program. A line in the accent color marks the pane you are in, and the tab title and status bar follow it. (#111)
 - **Workspaces:** save some or all of your tabs under a name, with their splits, titles and folders, and open them again next to the tabs you have. "Save tabs as workspace…", "Open workspace" and "Delete workspace…" are in the command palette. Each one is a file in `workspaces/` in the settings folder and never contains your command history. (#109)
 - **SSH hosts:** the hosts of `~/.ssh/config` are in the menu beside `+` and in the command palette, for a new tab or a split. EmberTerm runs your own `ssh`, so keys and passwords stay between you and it. A restored host, or one whose connection was lost, waits for Enter to connect. (#108)
 - **Notifications:** a "needs you" badge marks a tab when a program in it asks for you (`OSC 9`, `OSC 777`, or the bell while a command runs) or when a command of 10 seconds or more ends. A visible pane you are not in gets a yellow ring, and a desktop notification shows while EmberTerm is in the background. Ctrl+Shift+A goes to the pane that asked last. Settings → Notifications turns each off. (#106)
@@ -15,6 +16,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Changed
 
+- **Ctrl+Shift+W closes one pane:** the one you are in, and the tab only when it is the last pane. It used to close the whole tab. It still asks first when a program is running, and so does the ✕ of a pane now. (#111)
+- **A shell that exits closes only its own pane:** when the first pane's shell ended, the whole tab used to close. (#111)
 - **Dividers stay where you put them:** the position of the divider between two panes is saved with the session, and a duplicated tab or a workspace keeps it. It used to go back to the middle. (#110)
 - **Bell sound** moved from Settings → Terminal to Settings → Notifications. (#106)
 - **New logo:** a glowing coal with the prompt cut through it, in the title bar, the welcome screen, Settings → About and the app icon. The title bar shows only the mark, which leaves more room for tabs.

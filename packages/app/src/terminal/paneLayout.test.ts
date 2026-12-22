@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { DIVIDER_PX, layoutPanes, ratioAt, rectStyle, type Box, type Rect } from "./paneLayout.js";
-import { splitPane, type Pane, type PaneNode } from "./paneTree.js";
+import { DIVIDER_PX, fitsSplit, layoutPanes, paneTowards, ratioAt, rectStyle, type Box, type PaneDirection, type Rect } from "./paneLayout.js";
+import { setRatio, splitPane, type Pane, type PaneNode } from "./paneTree.js";
 
 const pane = (sessionId: string): Pane => ({ kind: "pane", sessionId });
 const W = 1005, H = 605;
@@ -44,5 +44,42 @@ describe("ratioAt", () => {
     const box = { left: 100, top: 50, width: W, height: H };
     expect(ratioAt(outer, box, 100 + W / 4, 0)).toBeCloseTo(0.25);
     expect(ratioAt(inner, box, 0, 50 + H * 0.75)).toBeCloseTo(0.75);
+  });
+});
+
+describe("paneTowards", () => {
+  /** a | (b over (c | d)), with b taking 60% of the height */
+  const root = () => {
+    let r: PaneNode = splitPane(pane("a"), "a", "horizontal", pane("b"));
+    r = splitPane(splitPane(r, "b", "vertical", pane("c")), "c", "horizontal", pane("d"));
+    return setRatio(r, "2", 0.6);
+  };
+  const go = (id: string, dir: PaneDirection) => paneTowards(root(), id, dir);
+
+  it("goes to the pane that touches this side, the longest shared edge first", () => {
+    expect(go("a", "right")).toBe("b");
+    expect(go("b", "left")).toBe("a");
+    expect(go("b", "down")).toBe("c"); // c and d share as much: the first one
+    expect(go("d", "left")).toBe("c");
+    expect(go("d", "up")).toBe("b");
+    expect(go("c", "left")).toBe("a");
+  });
+
+  it("stays at the edge", () => {
+    expect(go("a", "left")).toBeNull();
+    expect(go("d", "right")).toBeNull();
+    expect(go("a", "down")).toBeNull();
+    expect(paneTowards(pane("a"), "a", "right")).toBeNull();
+  });
+});
+
+describe("fitsSplit", () => {
+  // 8 px cells and 18 px rows, 8 px of padding on each side
+  const size = (cols: number, rows: number) => ({ cols, rows, width: cols * 8 + 16, height: rows * 18 + 16, gridWidth: cols * 8, gridHeight: rows * 18 });
+  it("refuses halves under 20 columns or 5 rows", () => {
+    expect(fitsSplit(size(43, 10), "horizontal")).toBe(true);
+    expect(fitsSplit(size(42, 10), "horizontal")).toBe(false);
+    expect(fitsSplit(size(20, 12), "vertical")).toBe(true);
+    expect(fitsSplit(size(20, 11), "vertical")).toBe(false);
   });
 });

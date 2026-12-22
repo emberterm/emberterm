@@ -7,8 +7,8 @@
   import SettingsPanel from "./settings/SettingsPanel.svelte";
   import WelcomeScreen from "./welcome/WelcomeScreen.svelte";
   import { formatWarning } from "./utils/warnings.js";
-  import { shortcutFor } from "./utils/shortcuts.js";
-  import { closeTab, endPane, paneExited, sessionsOf } from "./session/closePanes.js";
+  import { shortcutFor, type ShortcutAction } from "./utils/shortcuts.js";
+  import { closeTab, endPane, sessionsOf } from "./session/closePanes.js";
   import { isPaneBusy } from "./stores/paneBusy.js";
   import { sessionBusy, configIsFirstRun, configGet, profileList, startupWarnings, sessionLoad, sessionSave, type Profile, type Workspace } from "./ipc/client.js";
   import { loadFontConfig } from "./theme/fontStore.js";
@@ -22,24 +22,27 @@
   import { terminalConfig } from "./stores/terminalConfigStore.js";
   import { shouldConfirmClose } from "./session/confirmClose.js";
   import { spawnPane } from "./session/spawnPane.js";
+  import { movePaneFocus, splitFocusedPane } from "./session/focusedPane.js";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { createAutosave } from "./session/autosave.js";
-  import { pickProfile, sshHostOf } from "./session/profiles.js";
+  import { describeProfile, pickProfile, shellBasename, sshHostOf } from "./session/profiles.js";
   import { sshExited } from "./session/sshPane.js";
   import { duplicateIndex } from "./session/duplicateTab.js";
   import { previewLabel } from "./preview/format.js";
   import { togglePreview, handlePaneCommand } from "./session/previewActions.js";
-  import { copyFocusedPaneLastOutput, jumpPrompt } from "./session/copyLast.js";
+  import { copyFocusedPaneLastOutput, focusCurrentPane, jumpPrompt } from "./session/copyLast.js";
   import { followAttention, jumpToAttention, showPane } from "./session/notify.js";
   import { toSnapshot, clampActiveTab, type SavedSession, type SavedTab, type SavedPane } from "./stores/sessionSnapshot.js";
-  import type { SplitDirection } from "./terminal/paneTree.js";
   import { startSavedTab, startSavedTabs, addStartedTab } from "./session/restore.js";
   import { onSessionExit, onProfilesUpdated, onConfigUpdated, onAppWarning, onNotificationClicked } from "./ipc/events.js";
   import {
     tabs, activeTab, activeCwd, activePaneIds, activeShell,
     addTab, activateTab, moveTab, setPaneCwd, setTabTitle,
-    setTabSplit, setPaneRatio, pushToast, paneContext,
+    setPaneRatio, pushToast, paneContext,
   } from "./stores/app.js";
+
+  /** A held key must not fill the tab with shells, or close one after the other. */
+  const ONCE_PER_PRESS = new Set<ShortcutAction>(["splitHorizontal", "splitVertical", "closePane"]);
 
   let loading = $state(true);
   let error = $state<string | null>(null);
@@ -53,8 +56,6 @@
   let termRows = $state(0);
   let profileCache = $state<Profile[]>([]);
   let defaultProfileId = $state("");
-
-  function shellBasename(p: string) { return (p.split(/[\\/]/).pop() ?? p).replace(/\.exe$/i, ""); }
 
   function handlePaneTitle(sessionId: string, title: string) {
     // The Windows console first sends the path of ssh.exe; the host name says more.
@@ -140,18 +141,23 @@
     const action = shortcutFor(e);
     if (!action) return;
     e.preventDefault();
-    if (settingsOpen || savingWorkspace || deletingWorkspace) return; // it is modal: nothing behind it reacts to keys
+    if (settingsOpen || savingWorkspace || deletingWorkspace || pendingClose) return; // it is modal: nothing behind it reacts to keys
+    if (e.repeat && ONCE_PER_PRESS.has(action)) return;
     switch (action) {
       case "palette": if (paletteOpen) paletteOpen = false; else openPalette(); break;
       case "newTab": openNewTab(); break;
-      case "closeTab": closeActiveTab(); break;
+      case "closePane": closeFocusedPane(); break;
       case "settings": settingsOpen = true; break;
       case "nextTab": cycleTab(1); break;
       case "prevTab": cycleTab(-1); break;
       case "moveTabLeft": shiftActiveTab(-1); break;
       case "moveTabRight": shiftActiveTab(1); break;
-      case "splitHorizontal": splitActiveTab("horizontal"); break;
-      case "splitVertical": splitActiveTab("vertical"); break;
+      case "splitHorizontal": splitFocusedPane("horizontal", describePane); break;
+      case "splitVertical": splitFocusedPane("vertical", describePane); break;
+      case "focusLeft": movePaneFocus("left"); break;
+      case "focusRight": movePaneFocus("right"); break;
+      case "focusUp": movePaneFocus("up"); break;
+      case "focusDown": movePaneFocus("down"); break;
       case "previewFile": togglePreview(); break;
       case "prevPrompt": jumpPrompt("prev"); break;
       case "nextPrompt": jumpPrompt("next"); break;
@@ -173,9 +179,8 @@
     const i = $tabs.findIndex((t) => t.isActive);
     if (i >= 0) moveTab($tabs[i].id, i + dir);
   }
-  async function closeActiveTab() {
-    const tab = $tabs.find((t) => t.isActive);
-    if (tab) await askCloseTab(tab.id);
+  async function closeFocusedPane() {
+    if ($activeTab) await askClosePane($activeTab.focusedId);
   }
 
   /** Requested id, else the configured default, else the first profile (see pickProfile). */
@@ -187,10 +192,11 @@
     if (!profileCache.length) { try { profileCache = await profileList(); } catch { /* ignore */ } }
   }
 
-  function addProfileTab(sessionId: string, profile?: Profile): string {
-    const label = profile?.name ?? shellBasename(profile?.shell ?? "Shell");
-    const shell  = profile ? shellBasename(profile.shell) : "";
-    return addTab(sessionId, label || "Shell", shell, profile?.id);
+  const describePane = (profileId?: string) => describeProfile(resolveProfile(profileId));
+
+  function addProfileTab(sessionId: string, requestedId?: string): string {
+    const { title, shell, profileId } = describePane(requestedId);
+    return addTab(sessionId, title, shell, profileId);
   }
 
   // Spawn the resolved profile, not the requested id: a dangling default_profile
@@ -201,7 +207,7 @@
     try {
       await loadProfiles();
       const profile = resolveProfile(profileId);
-      return addProfileTab(await spawnPane(profile?.id, cwd, history), profile);
+      return addProfileTab(await spawnPane(profile?.id, cwd, history), profile?.id);
     } catch (e) {
       // A toast, not the full-screen error splash: other (restored) tabs must stay usable.
       pushToast(`Failed to open tab: ${e}`);
@@ -209,21 +215,9 @@
     }
   }
 
-  async function splitTab(tabId: string, direction: SplitDirection, profileId?: string) {
-    try {
-      const profile = resolveProfile(profileId);
-      const sessionId = await spawnPane(profile?.id);
-      setTabSplit(tabId, sessionId, direction, profile?.id);
-    } catch (e) { pushToast(`Failed to split pane: ${e}`); }
-  }
-
-  /** Adds the tab for a saved tab's started main pane, labelled by the profile it was spawned with. */
-  const addSavedTab = (sessionId: string, profileId?: string) => addProfileTab(sessionId, resolveProfile(profileId));
-  const resolvedId = (profileId?: string) => resolveProfile(profileId)?.id;
-
   async function openSavedTab(t: SavedTab): Promise<string | null> {
     await loadProfiles();
-    return addStartedTab(await startSavedTab(t, spawnSavedPane(true)), addSavedTab, resolvedId);
+    return addStartedTab(await startSavedTab(t, spawnSavedPane(true)), addProfileTab, describePane);
   }
 
   async function duplicateTab(tabId: string) {
@@ -239,7 +233,7 @@
   async function openSavedTabs(saved: SavedTab[]): Promise<string[]> {
     await loadProfiles();
     return (await startSavedTabs(saved, spawnSavedPane(false)))
-      .map((s) => addStartedTab(s, addSavedTab, resolvedId)).filter((id) => id !== null);
+      .map((s) => addStartedTab(s, addProfileTab, describePane)).filter((id) => id !== null);
   }
 
   async function openWorkspace(w: Workspace) {
@@ -254,22 +248,22 @@
     return true;
   }
 
-  let pendingClose = $state<string | null>(null);
+  let pendingClose = $state<{ what: "tab" | "pane"; close: () => Promise<void> } | null>(null);
 
-  /** A close the user asked for: confirm first if a program is still running in the tab. */
-  async function askCloseTab(tabId: string) {
-    if (await shouldConfirmClose(sessionsOf(tabId), $terminalConfig.confirmCloseRunning, (id) => isPaneBusy(id, sessionBusy))) {
-      pendingClose = tabId;
+  /** A close the user asked for: confirm first if a program is still running in it. */
+  async function askClose(what: "tab" | "pane", sessionIds: string[], end: () => Promise<void>) {
+    const close = async () => { await end(); focusCurrentPane(); }; // a click on a close button took the keyboard
+    if (await shouldConfirmClose(sessionIds, $terminalConfig.confirmCloseRunning, (id) => isPaneBusy(id, sessionBusy))) {
+      pendingClose = { what, close };
     } else {
-      await closeTab(tabId);
+      await close();
     }
   }
 
-  async function splitActiveTab(direction: SplitDirection, profileId?: string) {
-    const tab = $tabs.find((t) => t.isActive);
-    if (!tab || tab.panes.kind === "split") return;
-    await splitTab(tab.id, direction, profileId);
-  }
+  const askCloseTab = (tabId: string) => askClose("tab", sessionsOf(tabId), () => closeTab(tabId));
+
+  const askClosePane = (sessionId: string) =>
+    askClose($activeTab?.panes.kind === "split" ? "pane" : "tab", [sessionId], () => endPane(sessionId));
 </script>
 
 <svelte:window onkeydown={handleWindowKeydown} />
@@ -292,9 +286,9 @@
         <TabPane
           {tab}
           isActive={tab.isActive}
-          onPaneExit={paneExited}
+          onPaneExit={endPane}
           onResize={tab.isActive ? (c, r) => { termCols = c; termRows = r; } : undefined}
-          onClosePane={endPane}
+          onClosePane={askClosePane}
           onRatio={(path, ratio) => setPaneRatio(tab.id, path, ratio)}
           onPaneCwd={setPaneCwd}
           onPaneCommand={handlePaneCommand}
@@ -303,11 +297,11 @@
       {/each}
     {/if}
   </main>
-  <StatusBar shell={$activeShell} cwd={$activeCwd} gitBranch={$gitInfo.branch} gitDirty={$gitInfo.dirty} gitInsertions={$gitInfo.insertions} gitDeletions={$gitInfo.deletions} {termCols} {termRows} previewLabel={previewLabel($activeTab?.preview)} onOpenPalette={() => openPalette()} />
+  <StatusBar shell={$activeShell} cwd={$activeCwd} gitBranch={$gitInfo.branch} gitDirty={$gitInfo.dirty} gitInsertions={$gitInfo.insertions} gitDeletions={$gitInfo.deletions} {termCols} {termRows} paneCount={$activePaneIds.split("|").length} previewLabel={previewLabel($activeTab?.preview)} onOpenPalette={() => openPalette()} />
 </div>
 
 <!-- Modals outside .app — unaffected by window opacity -->
-<CommandPalette open={paletteOpen} initialQuery={paletteQuery} profiles={profileCache} {defaultProfileId} onClose={() => (paletteOpen = false)} onNewTab={openNewTab} onSplit={splitActiveTab} onOpenSettings={() => (settingsOpen = true)} onPreviewFile={togglePreview} onCopyLastOutput={(raw) => copyFocusedPaneLastOutput({ raw })} onJumpPrompt={jumpPrompt} onSaveWorkspace={() => (savingWorkspace = true)} onOpenWorkspace={openWorkspace} onDeleteWorkspace={(w) => (deletingWorkspace = w)} />
+<CommandPalette open={paletteOpen} initialQuery={paletteQuery} profiles={profileCache} {defaultProfileId} onClose={() => (paletteOpen = false)} onNewTab={openNewTab} onSplit={(direction, profileId) => splitFocusedPane(direction, describePane, profileId)} onOpenSettings={() => (settingsOpen = true)} onPreviewFile={togglePreview} onCopyLastOutput={(raw) => copyFocusedPaneLastOutput({ raw })} onJumpPrompt={jumpPrompt} onSaveWorkspace={() => (savingWorkspace = true)} onOpenWorkspace={openWorkspace} onDeleteWorkspace={(w) => (deletingWorkspace = w)} />
 <SettingsPanel open={settingsOpen} onClose={() => (settingsOpen = false)} onTestProfile={(id) => openNewTab(id)} />
 {#if showWelcome}
   <WelcomeScreen onComplete={async (profileId) => { showWelcome = false; if ($tabs.length === 0) await openNewTab(profileId); }} />
@@ -316,11 +310,11 @@
 {#if deletingWorkspace}<DeleteWorkspace workspace={deletingWorkspace} onClose={() => (deletingWorkspace = null)} />{/if}
 {#if pendingClose}
   <ConfirmDialog
-    title="Close this tab?"
+    title="Close this {pendingClose.what}?"
     message="A program is still running in it and will be stopped."
-    confirmLabel="Close tab"
-    onCancel={() => (pendingClose = null)}
-    onConfirm={() => { const id = pendingClose; pendingClose = null; if (id) closeTab(id); }}
+    confirmLabel="Close {pendingClose.what}"
+    onCancel={() => { pendingClose = null; focusCurrentPane(); }}
+    onConfirm={() => { const p = pendingClose; pendingClose = null; void p?.close(); }}
   />
 {/if}
 <Toasts />

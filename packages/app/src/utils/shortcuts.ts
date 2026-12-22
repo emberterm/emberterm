@@ -1,7 +1,7 @@
 /** Window-level shortcuts: the single source for the key handler and the Keyboard page. */
 export type ShortcutAction =
   | "newTab"
-  | "closeTab"
+  | "closePane"
   | "nextTab"
   | "prevTab"
   | "moveTabLeft"
@@ -10,6 +10,10 @@ export type ShortcutAction =
   | "settings"
   | "splitHorizontal"
   | "splitVertical"
+  | "focusLeft"
+  | "focusRight"
+  | "focusUp"
+  | "focusDown"
   | "previewFile"
   | "copyLastOutput"
   | "jumpToAttention"
@@ -30,6 +34,8 @@ interface Shortcut {
   label: string;
   /** Shown as written; macOS uses Cmd in place of Ctrl. */
   keys: string;
+  /** Needs Alt; every other shortcut needs it not pressed. */
+  alt?: boolean;
   matches: (e: KeyInfo, mod: boolean) => boolean;
 }
 
@@ -37,13 +43,17 @@ interface Shortcut {
 // changes `key` there ("\" becomes "|", "-" becomes "_" on a US layout).
 export const SHORTCUTS: Shortcut[] = [
   { action: "newTab", label: "New tab", keys: "Ctrl+Shift+T", matches: (e, m) => m && e.shiftKey && e.key.toLowerCase() === "t" },
-  { action: "closeTab", label: "Close tab", keys: "Ctrl+Shift+W", matches: (e, m) => m && e.shiftKey && e.key.toLowerCase() === "w" },
+  { action: "closePane", label: "Close pane, or the tab with its last pane", keys: "Ctrl+Shift+W", matches: (e, m) => m && e.shiftKey && e.key.toLowerCase() === "w" },
   { action: "nextTab", label: "Next tab", keys: "Ctrl+Tab", matches: (e, m) => m && !e.shiftKey && e.key === "Tab" },
   { action: "prevTab", label: "Previous tab", keys: "Ctrl+Shift+Tab", matches: (e, m) => m && e.shiftKey && e.key === "Tab" },
   { action: "moveTabLeft", label: "Move tab left", keys: "Ctrl+Shift+PageUp", matches: (e, m) => m && e.shiftKey && e.key === "PageUp" },
   { action: "moveTabRight", label: "Move tab right", keys: "Ctrl+Shift+PageDown", matches: (e, m) => m && e.shiftKey && e.key === "PageDown" },
   { action: "splitHorizontal", label: "Split pane (side by side)", keys: "Ctrl+Shift+\\", matches: (e, m) => m && e.shiftKey && e.code === "Backslash" },
   { action: "splitVertical", label: "Split pane (stacked)", keys: "Ctrl+Shift+-", matches: (e, m) => m && e.shiftKey && e.code === "Minus" },
+  { action: "focusLeft", label: "Go to the pane on the left", keys: "Ctrl+Alt+Left", alt: true, matches: (e, m) => m && !e.shiftKey && e.key === "ArrowLeft" },
+  { action: "focusRight", label: "Go to the pane on the right", keys: "Ctrl+Alt+Right", alt: true, matches: (e, m) => m && !e.shiftKey && e.key === "ArrowRight" },
+  { action: "focusUp", label: "Go to the pane above", keys: "Ctrl+Alt+Up", alt: true, matches: (e, m) => m && !e.shiftKey && e.key === "ArrowUp" },
+  { action: "focusDown", label: "Go to the pane below", keys: "Ctrl+Alt+Down", alt: true, matches: (e, m) => m && !e.shiftKey && e.key === "ArrowDown" },
   { action: "previewFile", label: "Preview Markdown file", keys: "Ctrl+Shift+M", matches: (e, m) => m && e.shiftKey && e.key.toLowerCase() === "m" },
   { action: "copyLastOutput", label: "Copy last command + output", keys: "Ctrl+Shift+E", matches: (e, m) => m && e.shiftKey && e.key.toLowerCase() === "e" },
   { action: "prevPrompt", label: "Previous command", keys: "Ctrl+Shift+Up", matches: (e, m) => m && e.shiftKey && e.key === "ArrowUp" },
@@ -62,7 +72,8 @@ export const TERMINAL_SHORTCUTS = [
 ];
 
 export function shortcutFor(e: KeyInfo): ShortcutAction | null {
-  if (e.altKey) return null;
   const mod = e.ctrlKey || e.metaKey;
-  return SHORTCUTS.find((s) => s.matches(e, mod))?.action ?? null;
+  return SHORTCUTS.find((s) => e.altKey === !!s.alt && s.matches(e, mod))?.action ?? null;
 }
+
+export const isPaneMove = (a: ShortcutAction): boolean => /^focus(Left|Right|Up|Down)$/.test(a);

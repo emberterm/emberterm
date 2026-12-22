@@ -24,7 +24,7 @@ tabs, splits, folders and your last commands. No account, no telemetry. It is bu
 
 - **Session restore:** closing and reopening brings back every tab, split, title and folder, and each tab's last 10 commands (press Up)
 - **A shell per tab:** Git Bash, WSL, PowerShell or cmd on Windows, your login shell on macOS; pick one from the arrow beside `+`, or set a default profile
-- **Splits:** side by side or stacked, any shell in each pane
+- **Splits:** as many panes per tab as fit, side by side or stacked, any shell in each; Ctrl+Alt+arrows (Cmd+Alt on macOS) move between them
 - **Markdown preview:** Ctrl+click a `.md` name in the output, or press Ctrl+Shift+M, to read the file rendered beside the terminal; it reloads when the file changes. A setting can open it after `cat README.md`
 - **Tabs you can manage:** drag to reorder, Duplicate from the right-click menu, and a dot marks a tab that is running a command or has new output; closing a tab with a program running asks first
 - **Tells you when it needs you:** a badge on the tab, a ring around the pane, and a desktop notification while the window is in the background, when a program asks for you or a long command ends; Ctrl+Shift+A goes there

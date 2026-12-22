@@ -1,12 +1,21 @@
 import type { IMarker, Terminal } from "@xterm/xterm";
-import { registerPaneCapture, setFocusedPane } from "../session/copyLast.js";
+import { registerPaneCapture } from "../session/copyLast.js";
+import { setFocusedPane } from "../stores/app.js";
 import { getPaneNonce } from "../session/nonces.js";
 import { reportCommandDone } from "../stores/commandDone.js";
 import { isPromptStart, parseOsc133, parseOsc133Command } from "../utils/osc.js";
 import { markIfFailed, tintRow } from "./commandMarks.js";
 import { createCommandTracker } from "./commandTracker.js";
 import { createPromptMarks } from "./lastOutput.js";
+import type { PaneSize } from "./paneLayout.js";
 import { commandRow, createPromptNav, type JumpDirection } from "./promptNav.js";
+
+function sizeOf(term: Terminal): PaneSize | null {
+  const grid = term.element?.querySelector<HTMLElement>(".xterm-screen");
+  if (!grid?.offsetWidth) return null;
+  const { offsetWidth: width, offsetHeight: height } = term.element!;
+  return { cols: term.cols, rows: term.rows, width, height, gridWidth: grid.offsetWidth, gridHeight: grid.offsetHeight };
+}
 
 /**
  * Tracks this pane's prompts for "copy last command + output" and the prompt shortcuts, marks and reports each finished command
@@ -56,6 +65,11 @@ export function attachPaneCapture(term: Terminal, sessionId: string): void {
     return lines.length > 0;
   }
   // buffer.normal, not .active: a full-screen program must not hide the last command.
-  registerPaneCapture(sessionId, { capture: (busy) => marks.capture(term.buffer.normal, busy), focus: () => term.focus(), jump });
+  registerPaneCapture(sessionId, {
+    capture: (busy) => marks.capture(term.buffer.normal, busy),
+    focus: () => term.focus(),
+    size: () => sizeOf(term),
+    jump,
+  });
   term.textarea?.addEventListener("focus", () => setFocusedPane(sessionId));
 }

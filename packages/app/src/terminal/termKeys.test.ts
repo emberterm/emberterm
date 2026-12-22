@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isCopyChord, isPasteChord, isFindChord, isShiftEnter, SHIFT_ENTER } from "./termKeys.js";
+import { isCopyChord, isPasteChord, isFindChord, isShiftEnter, keyGoesToProgram, SHIFT_ENTER } from "./termKeys.js";
 
 const key = (over: Partial<Parameters<typeof isCopyChord>[0]>) => ({
   type: "keydown", key: "c", code: "KeyC", ctrlKey: true, shiftKey: false, altKey: false, metaKey: false, ...over,
@@ -91,5 +91,19 @@ describe("isShiftEnter", () => {
 
   it("sends ESC + CR, the bytes of Alt+Enter", () => {
     expect(SHIFT_ENTER).toBe("\x1b\r");
+  });
+});
+
+describe("keyGoesToProgram", () => {
+  it("gives a full-screen program the prompt keys", () => {
+    expect(keyGoesToProgram("prevPrompt", { fullScreen: true, split: false })).toBe(true);
+    expect(keyGoesToProgram("prevPrompt", { fullScreen: false, split: true })).toBe(false);
+  });
+  it("gives the program the pane keys when there is no other pane", () => {
+    expect(keyGoesToProgram("focusLeft", { fullScreen: false, split: false })).toBe(true);
+    expect(keyGoesToProgram("focusLeft", { fullScreen: true, split: true })).toBe(false);
+  });
+  it("keeps every other shortcut", () => {
+    expect(keyGoesToProgram("newTab", { fullScreen: true, split: false })).toBe(false);
   });
 });

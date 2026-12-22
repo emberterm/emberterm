@@ -9,8 +9,8 @@ const { ended, closeWindow, during } = vi.hoisted(() => ({
 vi.mock("../ipc/client.js", () => ({ sessionClose: async (id: string) => { ended.push(id); await during.close(id); } }));
 vi.mock("./closeWindow.js", () => ({ closeWindowWhenEmpty: closeWindow }));
 
-import { activeTabId, addTab, setTabSplit, tabs } from "../stores/app.js";
-import { closeTab, endPane, paneExited, sessionsOf } from "./closePanes.js";
+import { activeTabId, addTab, addPane, tabs } from "../stores/app.js";
+import { closeTab, endPane, sessionsOf } from "./closePanes.js";
 
 let split: string;
 let other: string;
@@ -22,7 +22,7 @@ beforeEach(() => {
   during.close = async () => {};
   other = addTab("o", "other");
   split = addTab("a", "split");
-  setTabSplit(split, "b", "horizontal");
+  addPane("a", "horizontal", { sessionId: "b" });
 });
 
 describe("closing panes", () => {
@@ -45,18 +45,18 @@ describe("closing panes", () => {
     expect(closeWindow).toHaveBeenCalledOnce();
   });
 
-  it("closes the tab when its main pane exits, and only the pane when another one does", async () => {
-    await paneExited("b");
-    expect(sessionsOf(split)).toEqual(["a"]);
-    await paneExited("a");
+  it("closes only the pane that exits, the first one too, and the tab with its last pane", async () => {
+    await endPane("a");
+    expect(sessionsOf(split)).toEqual(["b"]);
+    await endPane("b");
     expect(get(tabs).map((t) => t.id)).toEqual([other]);
-    await paneExited("a"); // a late event
+    await endPane("b"); // a late event
     expect(get(tabs)).toHaveLength(1);
   });
 
   // The backend reports an exit for a session the app closed itself, too.
   it("removes a tab once when its own exits arrive while it closes", async () => {
-    during.close = async (id) => { during.close = async () => {}; await paneExited(id); };
+    during.close = async (id) => { during.close = async () => {}; await endPane(id); };
     await closeTab(split);
     expect(get(tabs).map((t) => t.id)).toEqual([other]);
     expect(get(activeTabId)).toBe(other);

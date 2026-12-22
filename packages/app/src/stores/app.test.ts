@@ -15,7 +15,9 @@ import {
   setTabPanes,
   restoreCustomTitle,
   renameTab,
-  setTabSplit,
+  addPane,
+  focusedPane,
+  setFocusedPane,
   closePane,
   setPaneRatio,
   moveTab,
@@ -118,18 +120,18 @@ describe("derived stores", () => {
 // ── Split pane ────────────────────────────────────────────────────────────────
 
 describe("split pane", () => {
-  it("setTabSplit records split session and direction", () => {
+  it("addPane splits the given pane", () => {
     const tabId = addTab("s1", "Shell");
-    setTabSplit(tabId, "s2", "horizontal");
+    addPane("s1", "horizontal", { sessionId: "s2" });
     const t = get(tabs).find((t) => t.id === tabId)!;
     expect(t.panes).toMatchObject({ kind: "split", direction: "horizontal", first: { sessionId: "s1" }, second: { sessionId: "s2" } });
   });
 
   it("closePane leaves the other pane", () => {
     const tabId = addTab("s1", "Shell");
-    setTabSplit(tabId, "s2", "vertical");
+    addPane("s1", "vertical", { sessionId: "s2" });
     closePane("s2");
-    expect(get(tabs)[0].panes).toEqual({ kind: "pane", sessionId: "s1" });
+    expect(get(tabs)[0].panes).toMatchObject({ kind: "pane", sessionId: "s1" });
   });
 
   it("closePane leaves a tab's only pane to removeTab", () => {
@@ -140,17 +142,63 @@ describe("split pane", () => {
 
   it("setPaneRatio moves the divider", () => {
     const tabId = addTab("s1", "Shell");
-    setTabSplit(tabId, "s2", "vertical");
+    addPane("s1", "vertical", { sessionId: "s2" });
     setPaneRatio(tabId, "", 0.3);
     expect(get(tabs)[0].panes).toMatchObject({ ratio: 0.3 });
   });
 
-  it("other tabs are unaffected by setTabSplit", () => {
+  it("other tabs are unaffected by addPane", () => {
     const t1 = addTab("s1", "Tab 1");
     const t2 = addTab("s2", "Tab 2");
-    setTabSplit(t1, "s3", "horizontal");
+    addPane("s1", "horizontal", { sessionId: "s3" });
     const tab2 = get(tabs).find((t) => t.id === t2)!;
     expect(listPanes(tab2.panes)).toHaveLength(1);
+  });
+});
+
+describe("the focused pane", () => {
+  const tab = () => get(tabs)[0];
+  beforeEach(() => {
+    addTab("s1", "Git Bash", "bash", "git-bash");
+    setPaneCwd("s1", "/d/api");
+    addPane("s1", "horizontal", { sessionId: "s2", title: "PowerShell", shell: "pwsh", profileId: "pwsh" });
+    addPane("s2", "vertical", { sessionId: "s3", title: "WSL", shell: "wsl" });
+  });
+
+  it("is the newest one, and gives the tab its title, shell and folder", () => {
+    expect(focusedPane(tab()).sessionId).toBe("s3");
+    expect(tab()).toMatchObject({ title: "WSL", shell: "wsl" });
+    setFocusedPane("s1");
+    expect(tab()).toMatchObject({ title: "Git Bash", shell: "bash" });
+    expect(get(activeCwd)).toBe("/d/api");
+  });
+
+  it("keeps the title another pane set for when it gets focus", () => {
+    setTabTitle("s2", "vim");
+    expect(tab().title).toBe("WSL");
+    setFocusedPane("s2");
+    expect(tab().title).toBe("vim");
+  });
+
+  it("does not change the name of a renamed tab", () => {
+    renameTab(tab().id, "api");
+    setFocusedPane("s2");
+    expect(tab()).toMatchObject({ title: "api", shell: "pwsh" });
+  });
+
+  it("goes to the pane that takes the space when it closes, and stays when another closes", () => {
+    closePane("s1");
+    expect(focusedPane(tab()).sessionId).toBe("s3");
+    closePane("s3");
+    expect(focusedPane(tab()).sessionId).toBe("s2");
+    expect(tab().title).toBe("PowerShell");
+  });
+
+  it("does not touch the store when it is focused again", () => {
+    const before = get(tabs);
+    setFocusedPane("s3");
+    setFocusedPane("nope");
+    expect(get(tabs)).toBe(before);
   });
 });
 
@@ -222,7 +270,7 @@ describe("toasts", () => {
 describe("pane cwd and custom titles", () => {
   it("setPaneCwd updates the primary or the split pane", () => {
     const id = addTab("s1", "bash", "bash", "git-bash");
-    setTabSplit(id, "s2", "vertical", "wsl");
+    addPane("s1", "vertical", { sessionId: "s2", profileId: "wsl" });
     setPaneCwd("s1", "/d/a");
     setPaneCwd("s2", "/home/b");
     const t = get(tabs).find((x) => x.id === id)!;
@@ -313,7 +361,7 @@ describe("background output indicators", () => {
 
   it("maps output from a split pane to its tab", () => {
     const { a } = two();
-    setTabSplit(a, "sa-split", "vertical");
+    addPane("sa", "vertical", { sessionId: "sa-split" });
     noteOutput("sa-split", true);
     expect(tabOf(a).hasUnread).toBe(true);
   });
@@ -339,7 +387,7 @@ describe("pane command history", () => {
 
   it("pushPaneCommand records for the pane and for the split", () => {
     const id = addTab("s1", "bash");
-    setTabSplit(id, "s2", "vertical");
+    addPane("s1", "vertical", { sessionId: "s2" });
     pushPaneCommand("s1", "ls");
     pushPaneCommand("s2", "pwd");
     expect(listPanes(get0().panes).map((p) => p.history)).toEqual([["ls"], ["pwd"]]);
@@ -413,7 +461,7 @@ describe("preview state", () => {
   it("paneContext resolves the primary and the split pane", () => {
     const id = addTab("s1", "bash", "bash", "git-bash");
     setPaneCwd("s1", "/d/api");
-    setTabSplit(id, "s2", "horizontal", "wsl");
+    addPane("s1", "horizontal", { sessionId: "s2", profileId: "wsl" });
     setPaneCwd("s2", "/home/me");
     expect(paneContext("s1")).toEqual({ tabId: id, profileId: "git-bash", cwd: "/d/api" });
     expect(paneContext("s2")).toEqual({ tabId: id, profileId: "wsl", cwd: "/home/me" });
@@ -425,7 +473,7 @@ describe("a pane on an SSH host", () => {
   it("does not take the remote folder for a local one", () => {
     tabs.set([]);
     const id = addTab("ssh-1", "prod-db", "ssh", "ssh:prod-db");
-    setTabSplit(id, "s2", "horizontal", "gitbash");
+    addPane("ssh-1", "horizontal", { sessionId: "s2", profileId: "gitbash" });
     setPaneCwd("ssh-1", "/srv/app");
     setPaneCwd("s2", "/d/api");
     expect(findPane(get(tabs)[0].panes, "s2")!.cwd).toBe("/d/api");

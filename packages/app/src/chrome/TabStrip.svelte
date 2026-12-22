@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { tabs, tabNames, activateTab, renameTab, moveTab, type Tab } from "../stores/app.js";
-  import { mainPane } from "../terminal/paneTree.js";
+  import { tabs, tabNames, focusedPane, activateTab, renameTab, moveTab, type Tab } from "../stores/app.js";
   import { dropSide, dropIndex, type DropSide } from "./tabDrop.js";
   import ProfileMenu from "./ProfileMenu.svelte";
   import TabMenu from "./TabMenu.svelte";
@@ -22,7 +21,7 @@
   const labelOf = (tab: Tab) => $tabNames.get(tab.id) ?? tab.title;
 
   function tooltip(tab: Tab): string {
-    const { cwd } = mainPane(tab.panes);
+    const { cwd } = focusedPane(tab);
     return cwd ? `${tab.title} — ${cwd}` : tab.title;
   }
 
