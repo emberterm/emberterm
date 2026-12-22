@@ -1,3 +1,5 @@
+import { isPaneMove, type ShortcutAction } from "../utils/shortcuts.js";
+
 interface CopyKeyEvent {
   type: string;
   key: string;
@@ -48,4 +50,13 @@ export const SHIFT_ENTER = "\x1b\r";
 export function isShiftEnter(e: CopyKeyEvent): boolean {
   return (e.type === "keydown" || e.type === "keypress") && e.key === "Enter"
     && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey;
+}
+
+/**
+ * Whether a key the app has a shortcut for still belongs to the program in the pane: a full-screen
+ * program has no prompts to jump between, and a pane that is alone has no other pane to go to.
+ */
+export function keyGoesToProgram(action: ShortcutAction, pane: { fullScreen: boolean; split: boolean }): boolean {
+  if (action === "prevPrompt" || action === "nextPrompt") return pane.fullScreen;
+  return isPaneMove(action) && !pane.split;
 }

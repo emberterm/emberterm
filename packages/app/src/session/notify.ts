@@ -9,7 +9,7 @@ import { isPaneBusy } from "../stores/paneBusy.js";
 import { terminalConfig } from "../stores/terminalConfigStore.js";
 import { cleanNotifyText, finishedText } from "../utils/notifyText.js";
 import { listPanes } from "../terminal/paneTree.js";
-import { focusPane, focusedPane, targetSession } from "./copyLast.js";
+import { focusPane, focusedSession } from "./copyLast.js";
 
 const DESKTOP_GAP_MS = 5000;
 const BELL_CHECK_GAP_MS = 1000;
@@ -27,7 +27,7 @@ function due(last: Map<string, number>, sessionId: string, gapMs: number): boole
 
 /** The pane the user is in: the focused one of the shown tab, while the window is in front. */
 function paneInUse(): string | null {
-  return document.hasFocus() ? targetSession(get(activeTab), get(focusedPane)) : null;
+  return document.hasFocus() ? focusedSession() : null;
 }
 
 function notifyPane(sessionId: string, text: string) {
@@ -82,7 +82,7 @@ export function followAttention(): () => void {
     const current = paneInUse();
     if (current) clearAttention(current);
   };
-  // Later, not at once: when a split tab is shown, both its terminals take focus one after the other.
+  // Later, not at once: one action (a new tab, a jump to a pane) changes the stores a few times.
   const look = () => {
     if (queued) return;
     queued = true;
@@ -91,7 +91,6 @@ export function followAttention(): () => void {
   const stops = [
     tabs.subscribe(look),
     activeTab.subscribe(look),
-    focusedPane.subscribe(look),
     onCommandDone(({ sessionId, exitCode, durationMs }) => {
       const { notifyOnFinish, notifyFinishSeconds } = get(terminalConfig);
       if (!notifyOnFinish || durationMs === null || durationMs < notifyFinishSeconds * 1000) return;

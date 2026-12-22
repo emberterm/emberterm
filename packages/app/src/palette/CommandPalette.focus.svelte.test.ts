@@ -14,9 +14,9 @@ vi.mock("../ipc/client.js", () => ({
   releasesFetch: vi.fn(async () => []),
 }));
 
-import { forgetPaneCapture, registerPaneCapture, setFocusedPane } from "../session/copyLast.js";
+import { forgetPaneCapture, registerPaneCapture } from "../session/copyLast.js";
 import SettingsPanel from "../settings/SettingsPanel.svelte";
-import { activeTabId, addTab, setTabSplit, tabs } from "../stores/app.js";
+import { activeTabId, addTab, addPane, setFocusedPane, tabs } from "../stores/app.js";
 import CommandPalette from "./CommandPalette.svelte";
 
 let host: HTMLElement;
@@ -50,7 +50,7 @@ async function press(key: string) {
 function addShell(id: string) {
   const el = document.body.appendChild(document.createElement("textarea"));
   el.addEventListener("focus", () => setFocusedPane(id));
-  registerPaneCapture(id, { capture: () => ({ mode: "fallback", command: null, lines: [] }), focus: () => el.focus(), jump: () => false });
+  registerPaneCapture(id, { capture: () => ({ mode: "fallback", command: null, lines: [] }), focus: () => el.focus(), size: () => null, jump: () => false });
   shells[id] = el;
 }
 
@@ -60,7 +60,7 @@ beforeEach(async () => {
   shells = {};
   tabs.set([]);
   activeTabId.set(null);
-  setTabSplit(addTab("left", "bash", "bash", "bash"), "right", "horizontal", "bash");
+  addTab("left", "bash", "bash", "bash"); addPane("left", "horizontal", { sessionId: "right" });
   addShell("left");
   addShell("right");
   shells.right.focus();

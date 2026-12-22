@@ -9,7 +9,7 @@
     tab: Tab;
     isActive: boolean;
     onPaneExit: (sessionId: string) => void;
-    /** Size of the main pane. */
+    /** Size of the focused pane. */
     onResize?: (cols: number, rows: number) => void;
     onClosePane: (sessionId: string) => void;
     /** A divider moved; `path` is the split it belongs to (see `setRatio`). */
@@ -22,6 +22,7 @@
   let { tab, isActive, onPaneExit, onResize, onClosePane, onRatio, onPaneCwd, onPaneCommand, onPaneTitle }: Props = $props();
 
   const layout = $derived(layoutPanes(tab.panes));
+  const split = $derived(tab.panes.kind === "split");
   let terminalsEl: HTMLDivElement | undefined = $state();
   let paneEl: HTMLDivElement | undefined = $state();
   /** Share of the tab the preview panel takes (kept in memory only). */
@@ -32,12 +33,13 @@
   <!-- One stable wrapper: the terminals must not remount (and lose their scrollback) when the preview opens or closes. -->
   <div class="terminals" bind:this={terminalsEl}>
     <!-- One flat list, placed by rectangle: nested containers would remount a terminal whenever the tree around it changes. -->
-    {#each layout.panes as { pane: { sessionId }, rect }, i (sessionId)}
-      <div class="pane" style={rectStyle(rect)}>
-        <Grid {sessionId} active={isActive} onExit={() => onPaneExit(sessionId)} onResize={i === 0 ? onResize : undefined}
+    {#each layout.panes as { pane: { sessionId }, rect } (sessionId)}
+      {@const focused = sessionId === tab.focusedId}
+      <div class="pane" class:focused={split && focused} style={rectStyle(rect)}>
+        <Grid {sessionId} active={isActive} focused={isActive && focused} onExit={() => onPaneExit(sessionId)} onResize={focused ? onResize : undefined}
               onCwd={(c) => onPaneCwd(sessionId, c)} onCommand={(c) => onPaneCommand(sessionId, c)} onTitle={(t) => onPaneTitle(sessionId, t)}
               onPreview={(raw) => previewFromTerminal(sessionId, raw)} />
-        {#if i > 0}
+        {#if split}
           <button class="pane-close" onclick={() => onClosePane(sessionId)} aria-label="Close pane" title="Close pane">✕</button>
         {/if}
       </div>
@@ -71,6 +73,17 @@
   }
 
   .pane { position: absolute; overflow: hidden; }
+
+  /* Drawn over the terminal and out of its layout, so moving the focus does not resize the grid. */
+  .pane.focused::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: 2px;
+    background: var(--accent);
+    pointer-events: none;
+    z-index: 4;
+  }
 
   .pane-close {
     position: absolute;

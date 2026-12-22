@@ -8,7 +8,7 @@ const ev = (over: Partial<KeyInfo>): KeyInfo => ({
 describe("shortcutFor", () => {
   it("maps the documented chords", () => {
     expect(shortcutFor(ev({ ctrlKey: true, shiftKey: true, key: "T", code: "KeyT" }))).toBe("newTab");
-    expect(shortcutFor(ev({ ctrlKey: true, shiftKey: true, key: "W", code: "KeyW" }))).toBe("closeTab");
+    expect(shortcutFor(ev({ ctrlKey: true, shiftKey: true, key: "W", code: "KeyW" }))).toBe("closePane");
     expect(shortcutFor(ev({ ctrlKey: true, shiftKey: true, key: "P", code: "KeyP" }))).toBe("palette");
     expect(shortcutFor(ev({ ctrlKey: true, key: ",", code: "Comma" }))).toBe("settings");
   });
@@ -43,6 +43,13 @@ describe("shortcutFor", () => {
   it("splits work on a US layout, where Shift changes the key value", () => {
     expect(shortcutFor(ev({ ctrlKey: true, shiftKey: true, key: "|", code: "Backslash" }))).toBe("splitHorizontal");
     expect(shortcutFor(ev({ ctrlKey: true, shiftKey: true, key: "_", code: "Minus" }))).toBe("splitVertical");
+  });
+
+  it("Ctrl+Alt+arrows (Cmd on macOS) move between panes", () => {
+    expect(shortcutFor(ev({ ctrlKey: true, altKey: true, key: "ArrowLeft", code: "ArrowLeft" }))).toBe("focusLeft");
+    expect(shortcutFor(ev({ metaKey: true, altKey: true, key: "ArrowDown", code: "ArrowDown" }))).toBe("focusDown");
+    expect(shortcutFor(ev({ altKey: true, key: "ArrowLeft", code: "ArrowLeft" }))).toBeNull(); // a word jump in shells
+    expect(shortcutFor(ev({ ctrlKey: true, altKey: true, shiftKey: true, key: "ArrowUp", code: "ArrowUp" }))).toBeNull();
   });
 
   it("ignores near misses", () => {

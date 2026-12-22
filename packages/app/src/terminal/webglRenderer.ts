@@ -27,36 +27,49 @@ export function attachWebgl(term: Terminal, onLost?: () => void): () => void {
 }
 
 /**
- * Panes that keep their WebGL context while hidden. Creating one costs about 30 ms on every tab
+ * Panes that have a WebGL context, shown or hidden. Creating one costs about 30 ms on every tab
  * switch, but Chromium keeps only ~16 live contexts across all tabs and splits and silently drops
- * the oldest, so only the most recently shown panes keep theirs.
+ * the oldest, so hidden panes give theirs up, the least recently shown first. Enough for a tab of
+ * 8 panes; any more in one tab use xterm's DOM renderer.
  */
-export const KEPT_CONTEXTS = 6;
+export const KEPT_CONTEXTS = 8;
 
 /** In order of last shown, oldest first. */
 const kept = new Map<Terminal, () => void>();
+const onScreen = new Set<Terminal>();
 
 /** Renders `term` with WebGL, reusing its context when it still has one. */
 export function showWithWebgl(term: Terminal): void {
+  onScreen.add(term);
   const release = kept.get(term);
   if (release) {
     kept.delete(term);
     kept.set(term, release);
     return;
   }
+  if (kept.size >= KEPT_CONTEXTS) {
+    const oldest = [...kept.keys()].find((t) => !onScreen.has(t));
+    if (!oldest) return; // taking one from a pane next to it would only move the problem
+    giveBack(oldest);
+  }
   let failed = false;
   const fresh = attachWebgl(term, () => { failed = true; kept.delete(term); });
   if (!failed) kept.set(term, fresh);
-  for (const [oldest, rel] of kept) {
-    if (kept.size <= KEPT_CONTEXTS) break;
-    kept.delete(oldest);
-    rel();
-  }
+}
+
+/** `term` is off screen: it keeps its context until a shown pane needs one. */
+export function hideWebgl(term: Terminal): void {
+  onScreen.delete(term);
+}
+
+function giveBack(term: Terminal): void {
+  const release = kept.get(term);
+  kept.delete(term);
+  release?.();
 }
 
 /** Gives back `term`'s context; call before disposing the terminal. */
 export function dropWebgl(term: Terminal): void {
-  const release = kept.get(term);
-  kept.delete(term);
-  release?.();
+  onScreen.delete(term);
+  giveBack(term);
 }

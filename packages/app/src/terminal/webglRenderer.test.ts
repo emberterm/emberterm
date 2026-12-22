@@ -49,7 +49,7 @@ describe("attachWebgl", () => {
   });
 });
 
-const { showWithWebgl, dropWebgl, KEPT_CONTEXTS } = await import("./webglRenderer.js");
+const { showWithWebgl, dropWebgl, hideWebgl, KEPT_CONTEXTS } = await import("./webglRenderer.js");
 
 describe("showWithWebgl", () => {
   const live: Terminal[] = [];
@@ -66,12 +66,22 @@ describe("showWithWebgl", () => {
 
   it("keeps only the most recently shown panes, giving back the least recently shown", () => {
     const terms = Array.from({ length: KEPT_CONTEXTS }, () => fakeTerm());
-    terms.forEach(show);
+    terms.forEach((t) => { show(t); hideWebgl(t); });
     show(terms[0]); // shown again: now the most recent
     show(fakeTerm());
     expect(addons[0].disposed).toBe(0);
     expect(addons[1].disposed).toBe(1);
     expect(addons.filter((a) => a.disposed === 0)).toHaveLength(KEPT_CONTEXTS);
+  });
+
+  it("never takes the context of a pane that is on screen", () => {
+    const terms = Array.from({ length: KEPT_CONTEXTS + 2 }, () => fakeTerm());
+    terms.forEach(show);
+    expect(addons).toHaveLength(KEPT_CONTEXTS); // the others stay with the DOM renderer
+    expect(addons.some((a) => a.disposed)).toBe(false);
+    hideWebgl(terms[0]);
+    show(terms.at(-1)!);
+    expect(addons.map((a) => a.disposed)).toEqual([1, ...Array(KEPT_CONTEXTS).fill(0)]);
   });
 
   it("starts a new context after the GPU dropped the old one", () => {

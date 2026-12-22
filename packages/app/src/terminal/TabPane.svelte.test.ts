@@ -15,7 +15,7 @@ let component: ReturnType<typeof mount> | undefined;
 
 const noop = () => {};
 const pane = (sessionId: string): Pane => ({ kind: "pane", sessionId });
-const tabWith = (panes: PaneNode) => ({ id: "t1", panes }) as Tab;
+const tabWith = (panes: PaneNode) => ({ id: "t1", panes, focusedId: "s1" }) as Tab;
 const onClosePane = vi.fn();
 const onRatio = vi.fn();
 
@@ -79,11 +79,18 @@ describe("TabPane", () => {
     expect(dividers()).toEqual([]);
   });
 
-  it("has a close button on every pane but the first", () => {
+  it("marks the focused pane, but not a pane that is alone", () => {
+    const update = show(pane("s1"));
+    expect(host.querySelector(".focused")).toBeNull();
+    update(splitPane(pane("s1"), "s1", "horizontal", pane("s2")));
+    expect([...host.querySelectorAll(".focused")].map((p) => p.contains(el("s1")))).toEqual([true]);
+  });
+
+  it("has a close button on every pane of a split tab", () => {
     show(splitPane(pane("s1"), "s1", "horizontal", pane("s2")));
     const buttons = host.querySelectorAll<HTMLButtonElement>('[aria-label="Close pane"]');
-    expect(buttons).toHaveLength(1);
-    buttons[0].click();
+    expect(buttons).toHaveLength(2);
+    buttons[1].click();
     expect(onClosePane).toHaveBeenCalledWith("s2");
   });
 

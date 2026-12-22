@@ -4,8 +4,7 @@ import { get } from "svelte/store";
 vi.mock("../ipc/client.js", () => ({ profileList: vi.fn(), sessionBusy: vi.fn() }));
 
 import { profileList, sessionBusy, type Profile } from "../ipc/client.js";
-import { splitPane } from "../terminal/paneTree.js";
-import { activeTab, activeTabId, addTab, setPaneCwd, setTabSplit, tabs, toasts } from "../stores/app.js";
+import { activeTab, activeTabId, addTab, setPaneCwd, addPane, setFocusedPane, tabs, toasts } from "../stores/app.js";
 import { forgetPane, markPaneBusy } from "../stores/paneBusy.js";
 import {
   copiedMessage,
@@ -14,8 +13,7 @@ import {
   focusCurrentPane,
   forgetPaneCapture,
   registerPaneCapture,
-  setFocusedPane,
-  targetSession,
+  focusedSession,
 } from "./copyLast.js";
 import type { Capture } from "../terminal/lastOutput.js";
 
@@ -28,7 +26,7 @@ const marksCapture: Capture = {
 
 const writeText = vi.fn();
 const messages = () => get(toasts).map((t) => t.message);
-const fakePane = (c: Capture) => ({ capture: vi.fn((_busy: boolean) => c), focus: vi.fn(), jump: () => true });
+const fakePane = (c: Capture) => ({ capture: vi.fn((_busy: boolean) => c), focus: vi.fn(), size: () => null, jump: () => true });
 
 beforeEach(() => {
   tabs.set([]);
@@ -64,18 +62,14 @@ describe("copiedMessage", () => {
   });
 });
 
-describe("targetSession", () => {
-  const tab = { panes: splitPane({ kind: "pane", sessionId: "p" }, "p", "horizontal", { kind: "pane", sessionId: "q" }) };
-  it("uses the focused pane when it belongs to the tab", () => {
-    expect(targetSession(tab, "q")).toBe("q");
-    expect(targetSession(tab, "p")).toBe("p");
-  });
-  it("falls back to the tab's primary pane when the focused pane is elsewhere or unknown", () => {
-    expect(targetSession(tab, "other-tab")).toBe("p");
-    expect(targetSession(tab, null)).toBe("p");
-  });
-  it("is null without a tab", () => {
-    expect(targetSession(null, "q")).toBeNull();
+describe("focusedSession", () => {
+  it("is the focused pane of the active tab, and null without one", () => {
+    addPane("s1", "horizontal", { sessionId: "s2" });
+    expect(focusedSession()).toBe("s2");
+    setFocusedPane("s1");
+    expect(focusedSession()).toBe("s1");
+    activeTabId.set(null);
+    expect(focusedSession()).toBeNull();
   });
 });
 
@@ -154,7 +148,7 @@ describe("copyLastOutput", () => {
 });
 
 describe("copyFocusedPaneLastOutput", () => {
-  it("copies the focused pane's output, or the tab's primary pane when the focused one is not in this tab", async () => {
+  it("copies the focused pane's output, whatever was focused in another tab", async () => {
     registerPaneCapture("s1", fakePane(marksCapture));
     setFocusedPane("not-in-this-tab");
     await copyFocusedPaneLastOutput({ raw: false });
@@ -173,7 +167,7 @@ describe("copyFocusedPaneLastOutput", () => {
 });
 
 describe("focusCurrentPane", () => {
-  it("focuses the pane last typed in, or the active tab's primary pane when that one is elsewhere", () => {
+  it("focuses the pane last typed in, in the active tab", () => {
     const [s1, s2] = [fakePane(marksCapture), fakePane(marksCapture)];
     registerPaneCapture("s1", s1);
     registerPaneCapture("s2", s2);
@@ -181,7 +175,7 @@ describe("focusCurrentPane", () => {
     focusCurrentPane();
     expect(s2.focus).not.toHaveBeenCalled();
     expect(s1.focus).toHaveBeenCalledTimes(1);
-    setTabSplit(get(activeTab)!.id, "s2", "horizontal");
+    addPane("s1", "horizontal", { sessionId: "s2" });
     focusCurrentPane();
     expect(s2.focus).toHaveBeenCalledTimes(1);
   });

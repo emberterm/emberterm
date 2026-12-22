@@ -5,6 +5,9 @@ export interface Pane {
   sessionId: string;
   profileId?: string;
   cwd?: string;
+  /** What the shell calls itself; the tab shows it while the pane has focus. */
+  title?: string;
+  shell?: string;
   /** Last commands typed here, newest last (saved with the session). */
   history?: string[];
 }
@@ -29,7 +32,7 @@ export function listPanes(node: PaneNode): Pane[] {
   return node.kind === "pane" ? [node] : [...listPanes(node.first), ...listPanes(node.second)];
 }
 
-/** The pane that names the tab and gives the status bar its folder. */
+/** The first pane. */
 export function mainPane(node: PaneNode): Pane {
   return node.kind === "pane" ? node : mainPane(node.first);
 }
@@ -55,6 +58,15 @@ export function patchPane(node: PaneNode, sessionId: string, fn: (pane: Pane) =>
 /** Halves a pane's space; the new pane goes to its right or below it. */
 export function splitPane(node: PaneNode, sessionId: string, direction: SplitDirection, added: Pane): PaneNode {
   return replacePane(node, sessionId, (pane) => ({ kind: "split", direction, ratio: 0.5, first: pane, second: added }));
+}
+
+/** The nearest pane of the part that takes the space when this one closes; undefined when it is alone. */
+export function neighbourOf(node: PaneNode, sessionId: string): Pane | undefined {
+  if (node.kind === "pane") return undefined;
+  const { first, second } = node;
+  if (first.kind === "pane" && first.sessionId === sessionId) return mainPane(second);
+  if (second.kind === "pane" && second.sessionId === sessionId) return listPanes(first).at(-1);
+  return neighbourOf(first, sessionId) ?? neighbourOf(second, sessionId);
 }
 
 /** Its neighbour takes the space; null when it was the only pane. */

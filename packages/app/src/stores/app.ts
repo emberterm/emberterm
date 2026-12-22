@@ -2,14 +2,17 @@ import { writable, derived, get } from "svelte/store";
 import { appendCommand, shouldRecord } from "../utils/history.js";
 import { sshHostOf } from "../session/profiles.js";
 import { openPath, goBack, goForward, withSize, type PreviewState } from "../preview/previewState.js";
-import { findPane, listPanes, mainPane, patchPane, removePane, setRatio, splitPane, type Pane, type PaneNode, type SplitDirection } from "../terminal/paneTree.js";
+import { findPane, listPanes, mainPane, neighbourOf, patchPane, removePane, setRatio, splitPane, type Pane, type PaneNode, type SplitDirection } from "../terminal/paneTree.js";
 import { tabLabels } from "../utils/tabLabel.js";
 
 export interface Tab {
   id: string;
-  /** The main pane (the first) gives the tab its title and folder. */
   panes: PaneNode;
+  /** Session id of the pane that has the keyboard while the tab is shown. */
+  focusedId: string;
+  /** The focused pane's title, unless the user renamed the tab. */
   title: string;
+  /** The focused pane's shell. */
   shell?: string;
   /** True once the user renamed the tab; shell titles no longer apply. */
   customTitle: boolean;
@@ -30,9 +33,12 @@ export const activeTab = derived(
   ([$tabs, $activeTabId]) => $tabs.find((t) => t.id === $activeTabId) ?? null,
 );
 
+/** The pane that gives a tab its title, shell and folder. */
+export const focusedPane = (tab: Tab): Pane => findPane(tab.panes, tab.focusedId) ?? mainPane(tab.panes);
+
 export const activeCwd = derived(
   activeTab,
-  ($tab) => ($tab && mainPane($tab.panes).cwd) ?? "",
+  ($tab) => ($tab && focusedPane($tab).cwd) ?? "",
 );
 
 // Session ids of the active tab's panes as "a|b": a string, so subscribers re-run only when it changes.
@@ -49,7 +55,7 @@ export const activeShell = derived(
 // The text of each tab in the strip, by tab id.
 export const tabNames = derived(
   tabs,
-  ($tabs) => tabLabels($tabs.map((t) => ({ id: t.id, title: t.title, customTitle: t.customTitle, cwd: mainPane(t.panes).cwd }))),
+  ($tabs) => tabLabels($tabs.map((t) => ({ id: t.id, title: t.title, customTitle: t.customTitle, cwd: focusedPane(t).cwd }))),
 );
 
 let tabCounter = 0;
@@ -60,7 +66,7 @@ export function addTab(sessionId: string, title: string, shell?: string, profile
     const updated = ts.map((t) => ({ ...t, isActive: false }));
     return [
       ...updated,
-      { id, panes: { kind: "pane", sessionId, profileId }, title, shell, customTitle: false, isActive: true, hasUnread: false, isBusy: false },
+      { id, panes: { kind: "pane", sessionId, profileId, title, shell }, focusedId: sessionId, title, shell, customTitle: false, isActive: true, hasUnread: false, isBusy: false },
     ];
   });
   activeTabId.set(id);
@@ -71,16 +77,9 @@ const BUSY_MS = 1500;
 const busyTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 function patchTab(tabId: string, patch: Partial<Pick<Tab, "isBusy" | "hasUnread">>) {
-  updateTabsIfChanged((ts) => {
-    let changed = false;
-    const next = ts.map((t) => {
-      if (t.id !== tabId) return t;
-      const differs = (Object.keys(patch) as (keyof typeof patch)[]).some((k) => t[k] !== patch[k]);
-      if (!differs) return t;
-      changed = true;
-      return { ...t, ...patch };
-    });
-    return changed ? next : null;
+  updateTabs((t) => {
+    const differs = (Object.keys(patch) as (keyof typeof patch)[]).some((k) => t[k] !== patch[k]);
+    return t.id === tabId && differs ? { ...t, ...patch } : t;
   });
 }
 
@@ -124,27 +123,22 @@ export function activateTab(tabId: string) {
   activeTabId.set(tabId);
 }
 
-/** Applies `fn` to the tab list and notifies subscribers only if it returned a new list. */
-function updateTabsIfChanged(fn: (ts: Tab[]) => Tab[] | null) {
-  const next = fn(get(tabs));
-  if (next) tabs.set(next);
+/** Applies `fn` to each tab and notifies subscribers only if it returned another tab for one of them. */
+function updateTabs(fn: (t: Tab) => Tab) {
+  const before = get(tabs);
+  const after = before.map(fn);
+  if (after.some((t, i) => t !== before[i])) tabs.set(after);
 }
 
-/** Applies `fn` to the panes of the tabs it changes; null from `fn` leaves a tab alone. */
-function updatePanes(fn: (t: Tab) => PaneNode | null) {
-  updateTabsIfChanged((ts) => {
-    let changed = false;
-    const next = ts.map((t) => {
-      const panes = fn(t);
-      if (!panes || panes === t.panes) return t;
-      changed = true;
-      return { ...t, panes };
-    });
-    return changed ? next : null;
-  });
+/** The tab with these panes and this focus, showing what the focused pane calls itself. */
+function withPanes(t: Tab, panes: PaneNode, focusedId = t.focusedId): Tab {
+  if (panes === t.panes && focusedId === t.focusedId) return t;
+  const next = { ...t, panes, focusedId };
+  const pane = focusedPane(next);
+  return { ...next, focusedId: pane.sessionId, shell: pane.shell, title: t.customTitle ? t.title : (pane.title ?? t.title) };
 }
 
-const updatePane = (sessionId: string, fn: (p: Pane) => Pane) => updatePanes((t) => patchPane(t.panes, sessionId, fn));
+const updatePane = (sessionId: string, fn: (p: Pane) => Pane) => updateTabs((t) => withPanes(t, patchPane(t.panes, sessionId, fn)));
 
 /** OSC 7 from a pane. A folder on an SSH host is not kept: git and restore would look for it here. */
 export function setPaneCwd(sessionId: string, cwd: string) {
@@ -153,15 +147,7 @@ export function setPaneCwd(sessionId: string, cwd: string) {
 
 // Shells re-send the title on every prompt; an unchanged title must not touch the store.
 export function setTabTitle(sessionId: string, title: string) {
-  updateTabsIfChanged((ts) => {
-    let changed = false;
-    const next = ts.map((t) => {
-      if (mainPane(t.panes).sessionId !== sessionId || t.customTitle || t.title === title) return t;
-      changed = true;
-      return { ...t, title };
-    });
-    return changed ? next : null;
-  });
+  updatePane(sessionId, (p) => (p.title === title ? p : { ...p, title }));
 }
 
 export function renameTab(tabId: string, newTitle: string) {
@@ -176,24 +162,38 @@ export function restoreCustomTitle(tabId: string, title: string) {
 
 // ── Panes ─────────────────────────────────────────────────────────────────────
 
-/** Splits a tab's main pane; the new session goes beside or below it. */
-export function setTabSplit(tabId: string, sessionId: string, direction: SplitDirection, profileId?: string) {
-  updatePanes((t) => (t.id === tabId ? splitPane(t.panes, mainPane(t.panes).sessionId, direction, { kind: "pane", sessionId, profileId }) : null));
+export type NewPane = Pick<Pane, "sessionId" | "profileId" | "title" | "shell">;
+
+/** Puts a new pane beside or below another one and gives it the focus; false when the other is gone. */
+export function addPane(atSessionId: string, direction: SplitDirection, pane: NewPane): boolean {
+  if (!tabOf(atSessionId)) return false;
+  updateTabs((t) => {
+    const panes = splitPane(t.panes, atSessionId, direction, { kind: "pane", ...pane });
+    return panes === t.panes ? t : withPanes(t, panes, pane.sessionId);
+  });
+  return true;
 }
 
 /** Puts a restored tab's panes in place, with their history, or the next autosave would drop them. */
 export function setTabPanes(tabId: string, panes: PaneNode) {
-  updatePanes((t) => (t.id === tabId ? panes : null));
+  updateTabs((t) => (t.id === tabId ? withPanes(t, panes) : t));
 }
 
 /** Drops a pane whose session the caller has closed. A tab's only pane goes with `removeTab`. */
 export function closePane(sessionId: string) {
-  updatePanes((t) => removePane(t.panes, sessionId));
+  updateTabs((t) => {
+    const focusedId = t.focusedId === sessionId ? neighbourOf(t.panes, sessionId)?.sessionId : undefined;
+    return withPanes(t, removePane(t.panes, sessionId) ?? t.panes, focusedId);
+  });
+}
+
+export function setFocusedPane(sessionId: string) {
+  updateTabs((t) => (findPane(t.panes, sessionId) ? withPanes(t, t.panes, sessionId) : t));
 }
 
 /** Moves the divider of the split at `path` (see `setRatio`). */
 export function setPaneRatio(tabId: string, path: string, ratio: number) {
-  updatePanes((t) => (t.id === tabId ? setRatio(t.panes, path, ratio) : null));
+  updateTabs((t) => (t.id === tabId ? withPanes(t, setRatio(t.panes, path, ratio)) : t));
 }
 
 /** Move a tab to a new position in the tab strip by reordering around a target tab. */
@@ -222,16 +222,10 @@ export function pushPaneCommand(sessionId: string, cmd: string) {
 
 /** Applies `fn` to one tab's preview; nothing is published when it returns the same value. */
 function patchPreview(tabId: string, fn: (p?: PreviewState) => PreviewState | undefined) {
-  updateTabsIfChanged((ts) => {
-    let changed = false;
-    const next = ts.map((t) => {
-      if (t.id !== tabId) return t;
-      const preview = fn(t.preview);
-      if (preview === t.preview) return t;
-      changed = true;
-      return { ...t, preview };
-    });
-    return changed ? next : null;
+  updateTabs((t) => {
+    if (t.id !== tabId) return t;
+    const preview = fn(t.preview);
+    return preview === t.preview ? t : { ...t, preview };
   });
 }
 
@@ -263,6 +257,11 @@ export function pushToast(message: string, ttlMs = 8000): number {
   toasts.update((ts) => [...ts, { id, message }]);
   setTimeout(() => dismissToast(id), ttlMs);
   return id;
+}
+
+/** For a message that a held key would repeat: one at a time is enough. */
+export function pushToastOnce(message: string) {
+  if (!get(toasts).some((t) => t.message === message)) pushToast(message);
 }
 
 export function dismissToast(id: number) {

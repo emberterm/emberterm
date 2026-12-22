@@ -6,12 +6,12 @@ const show = vi.hoisted(() => vi.fn(async (..._: string[]) => {}));
 const busy = vi.hoisted(() => vi.fn(async (_: string) => true));
 vi.mock("../ipc/client.js", () => ({ notificationShow: show, sessionBusy: busy, configGet: vi.fn(), configUpdate: vi.fn(), profileList: vi.fn() }));
 
-import { addTab, activateTab, removeTab, setTabSplit, tabs, toasts } from "../stores/app.js";
+import { addTab, activateTab, removeTab, addPane, setFocusedPane, tabs, toasts } from "../stores/app.js";
 import { attention } from "../stores/attention.js";
 import { reportCommandDone } from "../stores/commandDone.js";
 import { forgetPane, markPaneBusy } from "../stores/paneBusy.js";
 import { terminalConfig } from "../stores/terminalConfigStore.js";
-import { registerPaneCapture, setFocusedPane } from "./copyLast.js";
+import { registerPaneCapture } from "./copyLast.js";
 import { bellRang, followAttention, jumpToAttention, programAsks } from "./notify.js";
 
 let inFront = true;
@@ -33,11 +33,11 @@ beforeEach(() => {
   attention.set(new Map());
   terminalConfig.update((c) => ({ ...c, notifyOnRequest: true, notifyOnFinish: true, notifyFinishSeconds: 10 }));
   first = addTab("s1", "one");
-  setTabSplit(first, "s1b", "horizontal");
+  addPane("s1", "horizontal", { sessionId: "s1b" });
   second = addTab("s2", "claude");
   activateTab(first);
   setFocusedPane("s1");
-  for (const id of ["s1", "s1b", "s2"]) registerPaneCapture(id, { capture: vi.fn(), focus: () => setFocusedPane(id), jump: () => true });
+  for (const id of ["s1", "s1b", "s2"]) registerPaneCapture(id, { capture: vi.fn(), focus: () => setFocusedPane(id), size: () => null, jump: () => true });
   stop = followAttention();
   settle();
 });
@@ -75,7 +75,7 @@ describe("where the pane is", () => {
     programAsks("s1", "hi");
     activateTab(first);
     setFocusedPane("s1");
-    setFocusedPane("s1b"); // both terminals of a shown tab take focus, the last one keeps it
+    setFocusedPane("s1b");
     settle();
     expect(asking()).toEqual(["s1 seen"]);
   });

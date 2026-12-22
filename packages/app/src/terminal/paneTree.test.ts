@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { findPane, listPanes, mainPane, patchPane, removePane, setRatio, splitPane, type Pane, type PaneNode } from "./paneTree.js";
+import { findPane, listPanes, mainPane, neighbourOf, patchPane, removePane, setRatio, splitPane, type Pane, type PaneNode } from "./paneTree.js";
 
 const pane = (sessionId: string): Pane => ({ kind: "pane", sessionId });
 const ids = (node: PaneNode | null) => (node ? listPanes(node).map((p) => p.sessionId) : null);
@@ -52,5 +52,14 @@ describe("paneTree", () => {
     expect(at("", 0.3)).toEqual(['"ratio":0.3', '"ratio":0.5', '"ratio":0.5']);
     expect(at("22", 0.99)).toEqual(['"ratio":0.5', '"ratio":0.5', '"ratio":0.9']);
     expect(at("2", 0)).toEqual(['"ratio":0.5', '"ratio":0.1', '"ratio":0.5']);
+  });
+});
+
+describe("neighbourOf", () => {
+  it("is the nearest pane of the part that takes the space", () => {
+    const near = (id: string) => neighbourOf(uneven(), id)?.sessionId;
+    expect([near("a"), near("b"), near("c"), near("d")]).toEqual(["b", "c", "d", "c"]);
+    expect(neighbourOf(pane("a"), "a")).toBeUndefined();
+    expect(near("nope")).toBeUndefined();
   });
 });

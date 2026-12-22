@@ -9,12 +9,14 @@
     gitDeletions?: number;
     termCols?: number;
     termRows?: number;
+    /** Panes in the shown tab; the size is the focused one's. */
+    paneCount?: number;
     /** The open Markdown preview, e.g. "README.md · 4 KB"; empty when there is none. */
     previewLabel?: string;
     onOpenPalette?: () => void;
   }
 
-  let { shell = "", cwd = "", gitBranch = "", gitDirty = false, gitInsertions = 0, gitDeletions = 0, termCols = 0, termRows = 0, previewLabel = "", onOpenPalette }: Props = $props();
+  let { shell = "", cwd = "", gitBranch = "", gitDirty = false, gitInsertions = 0, gitDeletions = 0, termCols = 0, termRows = 0, paneCount = 1, previewLabel = "", onOpenPalette }: Props = $props();
 
   function shortenCwd(path: string): string {
     if (!path) return "~";
@@ -111,7 +113,7 @@
     <span class="status-item status-preview">Preview: {previewLabel}</span>
   {/if}
   {#if hasSize}
-    <span class="status-item status-size">{termCols}×{termRows}</span>
+    <span class="status-item status-size">{termCols}×{termRows}{paneCount > 1 ? ` · ${paneCount} panes` : ""}</span>
   {/if}
 
   <span class="status-item status-enc">
