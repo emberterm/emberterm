@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+
+- **Six color schemes:** Blueprint, Amber CRT, Moss, Aubergine, Newsprint (light) and High Contrast, for 13 in total. High Contrast keeps every terminal color at 7:1 or more, except normal black. (#115)
+
 ### Changed
 
 - **Settings, redesigned:** everything about looks (theme, font, cursor, padding) is on the Appearance page, theme cards show a small preview, and every setting is one row with its control on the right. The title and close button stay in place while a page scrolls. (#113)

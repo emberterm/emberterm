@@ -12,6 +12,12 @@ import catppuccinMocha from "./themes/catppuccin-mocha.json";
 import dracula from "./themes/dracula.json";
 import githubDark from "./themes/github-dark.json";
 import solarizedDark from "./themes/solarized-dark.json";
+import blueprint from "./themes/blueprint.json";
+import amberCrt from "./themes/amber-crt.json";
+import moss from "./themes/moss.json";
+import aubergine from "./themes/aubergine.json";
+import newsprint from "./themes/newsprint.json";
+import highContrast from "./themes/high-contrast.json";
 
 const BUILT_IN_THEMES: EmberTheme[] = [
   vscodeToTheme(emberDark as VsCodeTheme, "ember-dark"),
@@ -21,6 +27,12 @@ const BUILT_IN_THEMES: EmberTheme[] = [
   vscodeToTheme(dracula as VsCodeTheme, "dracula"),
   vscodeToTheme(githubDark as VsCodeTheme, "github-dark"),
   vscodeToTheme(solarizedDark as VsCodeTheme, "solarized-dark"),
+  vscodeToTheme(blueprint as VsCodeTheme, "blueprint"),
+  vscodeToTheme(amberCrt as VsCodeTheme, "amber-crt"),
+  vscodeToTheme(moss as VsCodeTheme, "moss"),
+  vscodeToTheme(aubergine as VsCodeTheme, "aubergine"),
+  vscodeToTheme(newsprint as VsCodeTheme, "newsprint"),
+  vscodeToTheme(highContrast as VsCodeTheme, "high-contrast"),
 ];
 
 export const builtInThemes = BUILT_IN_THEMES;

@@ -113,7 +113,7 @@ packages/app/src/
   welcome/WelcomeScreen.svelte  ← first-launch onboarding
   preview/               ← Markdown preview panel (lazy chunk): PreviewColumn/Panel/Body/Divider.svelte; markdown.ts (marked + DOMPurify → sanitized fragment),
                            links.ts, images.ts, slug.ts, highlight.ts (highlight.js subset), poller.ts (live reload), catCommand.ts, previewState.ts, layout.ts, format.ts, errors.ts
-  theme/                 ← tokens.ts, vscode-import.ts, contrast.ts (black or white text on the accent: --accent-fg), store.ts, font/padding/theme config, themes/ (7 built-in)
+  theme/                 ← tokens.ts, vscode-import.ts, contrast.ts (black or white text on the accent: --accent-fg), store.ts, font/padding/theme config, themes/ (13 built-in)
 
 packages/ui/src/lib/     ← Btn, Badge, Kbd, SplitContainer (barrel: index.ts)
 ```
