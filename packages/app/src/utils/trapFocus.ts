@@ -4,8 +4,8 @@ const tabbable = (root: HTMLElement): HTMLElement[] =>
   [...root.querySelectorAll<HTMLElement>(TABBABLE)].filter((el) => el.tabIndex >= 0 && !el.matches(":disabled") && !el.closest("[hidden]"));
 
 /**
- * Svelte action: keeps keyboard focus in the modal dialog inside `node`, or in the last one when
- * a question is open on top of it. Not `<dialog>.showModal()`: that paints above everything
+ * Svelte action: keeps keyboard focus, Tab and Escape in the modal dialog inside `node`, or in the
+ * last one when a question is open on top of it. Not `<dialog>.showModal()`: that paints above everything
  * else, so it would cover the toasts that say why a setting was not saved.
  */
 export function trapFocus(node: HTMLElement, onRelease: () => void) {
@@ -13,6 +13,14 @@ export function trapFocus(node: HTMLElement, onRelease: () => void) {
   const dialog = () => [...node.querySelectorAll<HTMLElement>('[aria-modal="true"]')].at(-1) ?? node;
 
   function onKeydown(e: KeyboardEvent) {
+    // A focused control that is removed or disabled leaves focus on <body>, without a focus event,
+    // so the dialog's own Escape handler never sees the key. Only <body> counts: the target of an
+    // Escape the dialog did handle may be gone by now, and must not be handled twice.
+    if (e.key === "Escape" && e.target === document.body) {
+      e.preventDefault();
+      dialog().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+      return;
+    }
     if (e.key !== "Tab" || e.ctrlKey || e.altKey || e.metaKey) return;
     const root = dialog();
     const stops = tabbable(root);

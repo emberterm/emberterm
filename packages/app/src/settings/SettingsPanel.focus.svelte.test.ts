@@ -6,7 +6,7 @@ import { mount, unmount } from "svelte";
 vi.mock("../ipc/client.js", () => ({
   configGet: vi.fn(async () => ({ behavior: { default_profile: "bash" } })),
   configUpdate: vi.fn(async () => ({})),
-  profileList: vi.fn(async () => [{ id: "bash", name: "Git Bash", shell: "bash.exe", args: [], cwd: "~", env: {} }]),
+  profileList: vi.fn(async () => [{ id: "bash", name: "Git Bash", shell: "bash.exe", args: [], cwd: "~", env: {} }, { id: "zsh", name: "Zsh", shell: "zsh", args: [], cwd: "~", env: {} }]),
   detectBuiltinProfiles: vi.fn(async () => []),
   fontList: vi.fn(async () => []),
   sessionBusy: vi.fn(async () => false),
@@ -36,6 +36,13 @@ const searchBox = () => host.querySelector<HTMLInputElement>('[aria-label="Searc
 const focused = () => document.activeElement as HTMLElement;
 
 async function click(label: string) { button(label).click(); await tick(); }
+async function type(el: HTMLInputElement | HTMLTextAreaElement, text: string) {
+  el.value = text;
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+  await tick();
+}
+/** Like a real click, which focuses the button first. */
+async function focusAndClick(label: string) { button(label).focus(); await click(label); }
 async function press(key: string, shiftKey = false) {
   const e = new KeyboardEvent("keydown", { key, shiftKey, bubbles: true, cancelable: true });
   focused().dispatchEvent(e);
@@ -145,5 +152,56 @@ describe("SettingsPanel: focus", () => {
     expect(focused()).toBe(button("Keep editing"));
     await click("Discard");
     expect(focused()).toBe(shells.right);
+  });
+
+  describe("when the focused control goes away", () => {
+    const envInput = () => host.querySelector<HTMLInputElement>('[aria-label="Name of variable 1"]')!;
+
+    it("closes on Escape after a theme import, and gives focus back to the pane", async () => {
+      await click("Import VS Code theme…");
+      await type(host.querySelector("textarea")!, JSON.stringify({ name: "Mine", type: "dark", colors: {} }));
+      await focusAndClick("Import");
+      expect(host.querySelector("textarea")).toBeNull();
+      expect(focused()).toBe(document.body);
+      await press("Escape");
+      expect(panel()).toBeNull();
+      expect(focused()).toBe(shells.right);
+    });
+
+    it("closes on Escape after Make default", async () => {
+      await click("Profiles");
+      await focusAndClick("Make Zsh the default");
+      expect(focused()).toBe(document.body);
+      await press("Escape");
+      expect(panel()).toBeNull();
+    });
+
+    it("still asks about unsaved edits, and Escape there keeps editing", async () => {
+      await click("Profiles");
+      await click("Edit Git Bash");
+      await click("Add environment variable");
+      await click("Add environment variable");
+      await focusAndClick("Remove variable 2");
+      expect(focused()).toBe(document.body);
+      await press("Escape");
+      expect(focused()).toBe(button("Keep editing"));
+
+      focused().blur();
+      await press("Escape");
+      expect(host.querySelector('[role="alertdialog"]')).toBeNull();
+      expect(envInput()).not.toBeNull();
+      expect(focused()).toBe(panel());
+    });
+
+    it("returns to the field after Escape in the question", async () => {
+      await click("Profiles");
+      await click("Edit Git Bash");
+      await click("Add environment variable");
+      envInput().focus();
+      await press("Escape");
+      await press("Escape");
+      expect(host.querySelector('[role="alertdialog"]')).toBeNull();
+      expect(focused()).toBe(envInput());
+    });
   });
 });
