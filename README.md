@@ -18,20 +18,20 @@ EmberTerm opens fast, gives every tab its own shell, and puts everything back th
 tabs, splits, folders and your last commands. No account, no telemetry. It is built with Tauri 2
 (Rust), Svelte 5 and xterm.js.
 
-![EmberTerm with two tabs, git status in the bar and a Markdown file rendered beside the terminal](docs/screenshot.png)
+![EmberTerm with a tab split into three panes, a failed command marked in red, a tab that needs you, and a Markdown file rendered beside the terminal](docs/screenshot.png)
 
 ## Features
 
-- **Session restore:** closing and reopening brings back every tab, split, title and folder, and each tab's last 10 commands (press Up)
+- **Session restore:** closing and reopening brings back every tab, title and folder, the layout of its panes, and each pane's last 10 commands (press Up)
 - **A shell per tab:** Git Bash, WSL, PowerShell or cmd on Windows, your login shell on macOS; pick one from the arrow beside `+`, or set a default profile
-- **Splits:** as many panes per tab as fit, side by side or stacked, any shell in each; Ctrl+Alt+arrows (Cmd+Alt on macOS) move between them
+- **Split panes:** as many per tab as fit. Ctrl+Shift+\ splits side by side and Ctrl+Shift+- stacked, with the same shell and folder; the palette offers any other shell. Ctrl+Alt+arrows (Cmd+Alt on macOS) move between panes, and Ctrl+Shift+W closes the one you are in
 - **Markdown preview:** Ctrl+click a `.md` name in the output, or press Ctrl+Shift+M, to read the file rendered beside the terminal; it reloads when the file changes. A setting can open it after `cat README.md`
-- **Tabs you can manage:** drag to reorder, Duplicate from the right-click menu, and a dot marks a tab that is running a command or has new output; closing a tab with a program running asks first
+- **Tabs you can manage:** drag to reorder, Duplicate from the right-click menu, and a dot marks a tab that is running a command or has new output; closing a tab or pane with a program running asks first
 - **Tells you when it needs you:** a badge on the tab, a ring around the pane, and a desktop notification while the window is in the background, when a program asks for you or a long command ends; Ctrl+Shift+A goes there
 - **Finds your commands again:** Ctrl+Shift+Up and Ctrl+Shift+Down jump between prompts, and a red bar marks each command that failed, with its exit code and time on hover (not in cmd)
 - **Copy, paste, find:** Ctrl+C (with a selection) / Ctrl+Shift+C, Ctrl+V, a right-click menu, Ctrl+Shift+F to search the scrollback, and Ctrl+click opens links; on macOS, Cmd+C and Cmd+Shift+F copy and find. Shift+Enter adds a new line in AI coding CLIs instead of sending the prompt. Ctrl+Shift+E copies the last command and its output as text (secrets masked), for pasting into an AI assistant
 - **Stays fast under load:** WebGL rendering, heavy output is batched so a flood does not freeze the window, and large pastes, window resizes and git lookups stay cheap
-- **Themes:** 13 built-in, or paste any VS Code theme JSON; the choice is remembered
+- **Themes:** 13 built-in, light, dark and high contrast, or paste any VS Code theme JSON; the choice is remembered
 - **Settings you would expect:** fixed-width font picker, font size, padding, cursor, scrollback, bell, all of it searchable, and a shortcut list
 - **SSH hosts:** open the hosts of your `~/.ssh/config` from the arrow beside `+` or the palette; EmberTerm runs your own `ssh` and never handles a password or key. A restored or dropped connection waits for Enter
 - **Workspaces:** save a set of tabs under a name from the palette and open it again next to your current tabs; one file each, without your command history
@@ -64,7 +64,7 @@ Ctrl+Shift+A.
 
 ## Folder and command restore
 
-EmberTerm restores each tab's folder and last commands for Git Bash, WSL, PowerShell and zsh by injecting a
+EmberTerm restores each pane's folder and last commands for Git Bash, WSL, PowerShell and zsh by injecting a
 prompt hook. zsh gets it through a `ZDOTDIR` of EmberTerm's own that loads your startup files (from your
 own `ZDOTDIR`, if you set one) before adding its `precmd` and `preexec` hooks. On macOS a profile with no
 arguments starts zsh or bash as a login shell, as Terminal does.
@@ -74,7 +74,7 @@ If your `~/.bashrc` *assigns* `PROMPT_COMMAND=...` or `PS0=...`, the bash hook i
     PROMPT_COMMAND="${PROMPT_COMMAND:+$PROMPT_COMMAND;}your_command"
 
 The same hook tells EmberTerm when a command is running in Git Bash, WSL (needs bash 4.4+) and zsh, which is
-what makes "close this tab?" accurate there, and it is what lets the Markdown preview open after `cat`.
+what makes the question before closing a tab or pane accurate there, and it is what lets the Markdown preview open after `cat`.
 Commands that start with a space or look like they hold a secret (`token=`, `password:`) are not saved.
 cmd does not restore its folder or commands.
 
