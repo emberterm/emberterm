@@ -28,10 +28,11 @@
     "tab.activeBackground": "#282a36",
     "tab.inactiveBackground": "#21222c",
     "tab.activeForeground": "#f8f8f2",
-    "tab.inactiveForeground": "#6272a4",
+    "tab.inactiveForeground": "#94a1cc",
     "statusBar.background": "#21222c",
-    "statusBar.foreground": "#6272a4",
+    "statusBar.foreground": "#94a1cc",
     "focusBorder": "#bd93f9",
-    "errorForeground": "#ff5555"
+    "errorForeground": "#ff5555",
+    "terminal.selectionBackground": "#44475a"
   }
 }

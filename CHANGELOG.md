@@ -12,6 +12,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- **Readable color schemes:** tab, status bar and command palette labels have enough contrast in every built-in scheme. "UTF-8 · LF" was invisible in Dracula and Solarized Dark. (#114)
+- **Selected text:** shows in every scheme, imported ones included. In Ember Light it showed nothing. A scheme can set the color with `terminal.selectionBackground`. (#114)
+- **Bold text in Solarized Dark:** keeps its color instead of turning grey. (#114)
 - **Settings and the keyboard:** opening Settings moves the keyboard into it, and closing it returns to the pane you were in. Before, your typing went to the shell behind it and Escape did nothing until you clicked inside. Tab stays inside, and window shortcuts such as new tab wait until Settings is closed. (#112)
 - **Settings that could not be saved:** the control goes back to its old value and a message says why. Most settings showed nothing. (#113)
 - **Main buttons:** the text is black or white, whichever reads better on the theme's accent color. It was always white. (#113)

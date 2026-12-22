@@ -1,4 +1,4 @@
-import { readableOn } from "./contrast.js";
+import { mix, readableOn } from "./contrast.js";
 
 export interface VsCodeTheme {
   name: string;
@@ -21,6 +21,8 @@ export interface XtermPalette {
   foreground: string;
   cursor: string;
   cursorAccent: string;
+  /** Undefined only when the scheme's colors cannot be read; xterm then uses its own. */
+  selectionBackground?: string;
   black: string;
   red: string;
   green: string;
@@ -54,7 +56,6 @@ export function vscodeToTheme(vsc: VsCodeTheme, id?: string): EmberTheme {
   const border = pick("sideBar.border", "#21262d");
   const accent = pick("focusBorder", "#FF6B35");
   const danger = pick("errorForeground", "#f85149");
-  const fgDim = pick("terminal.ansiBlack", "#484f58");
   const borderSubtle = pick("panel.border", `color-mix(in srgb, ${border} 60%, transparent)`);
 
   // Semantic status colors mapped from ANSI palette
@@ -71,6 +72,8 @@ export function vscodeToTheme(vsc: VsCodeTheme, id?: string): EmberTheme {
   const tabInactiveBg = pick("tab.inactiveBackground", bgElev);
   const tabActiveFg = pick("tab.activeForeground", fg);
   const tabInactiveFg = pick("tab.inactiveForeground", "#7d8590");
+
+  const termBg = pick("terminal.background", bg);
 
   // Computed tokens — CSS color-mix() references resolved at paint time
   const bgElev2 = pick("editorWidget.background", `color-mix(in srgb, ${bg} 85%, ${bgElev})`);
@@ -97,7 +100,7 @@ export function vscodeToTheme(vsc: VsCodeTheme, id?: string): EmberTheme {
       "--border-subtle": borderSubtle,
       "--fg": fg,
       "--fg-muted": tabInactiveFg,
-      "--fg-dim": fgDim,
+      "--fg-dim": tabInactiveFg,
       "--accent": accent,
       "--accent-fg": readableOn(accent, bgElev),
       "--accent-soft": accentSoft,
@@ -125,10 +128,11 @@ export function vscodeToTheme(vsc: VsCodeTheme, id?: string): EmberTheme {
       "--tab-inactive-fg": tabInactiveFg,
     },
     xterm: {
-      background: pick("terminal.background", bg),
+      background: termBg,
       foreground: fg,
       cursor: pick("terminalCursor.foreground", fg),
       cursorAccent: pick("terminalCursor.background", bg),
+      selectionBackground: c["terminal.selectionBackground"] ?? mix(accent, termBg, 0.25),
       black: pick("terminal.ansiBlack", "#484f58"),
       red: pick("terminal.ansiRed", "#ff7b72"),
       green: pick("terminal.ansiGreen", "#7ee787"),

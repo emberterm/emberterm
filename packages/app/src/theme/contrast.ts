@@ -18,6 +18,8 @@ function luminance(rgb: Rgb): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
+const ratio = (a: number, b: number): number => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+
 /**
  * Black or white, whichever reads better on `color`. Pure black and white, because one of the two
  * always reaches 4.5 to 1. `behind` is what shows through a color with an alpha channel.
@@ -27,5 +29,21 @@ export function readableOn(color: string, behind = "#000000"): string {
   if (!top) return "#ffffff";
   const under = parseHex(behind)?.rgb ?? [0, 0, 0];
   const l = luminance(top.rgb.map((v, i) => v * top.alpha + under[i] * (1 - top.alpha)) as Rgb);
-  return (l + 0.05) / 0.05 > 1.05 / (l + 0.05) ? "#000000" : "#ffffff";
+  return ratio(l, 0) > ratio(l, 1) ? "#000000" : "#ffffff";
+}
+
+/** WCAG contrast ratio, 1 to 21; NaN for a color it cannot read, which fails every check. */
+export function contrast(a: string, b: string): number {
+  const [x, y] = [a, b].map((c) => luminance(parseHex(c)?.rgb ?? [NaN, NaN, NaN]));
+  return ratio(x, y);
+}
+
+/**
+ * `share` of `color` in `base`, as hex: xterm cannot read CSS color-mix(). Alpha is ignored.
+ * Undefined for a color it cannot read.
+ */
+export function mix(color: string, base: string, share: number): string | undefined {
+  const [top, under] = [parseHex(color), parseHex(base)];
+  if (!top || !under) return undefined;
+  return "#" + top.rgb.map((v, i) => Math.round(v * share + under.rgb[i] * (1 - share)).toString(16).padStart(2, "0")).join("");
 }

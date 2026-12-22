@@ -16,10 +16,10 @@
     "terminal.ansiBrightRed": "#a40e26",
     "terminal.ansiBrightGreen": "#1a7f37",
     "terminal.ansiBrightYellow": "#633c01",
-    "terminal.ansiBrightBlue": "#218bff",
-    "terminal.ansiBrightMagenta": "#a475f9",
-    "terminal.ansiBrightCyan": "#3192aa",
-    "terminal.ansiBrightWhite": "#8c959f",
+    "terminal.ansiBrightBlue": "#1a6fd6",
+    "terminal.ansiBrightMagenta": "#8a4fe0",
+    "terminal.ansiBrightCyan": "#23778a",
+    "terminal.ansiBrightWhite": "#6a737c",
     "terminalCursor.foreground": "#24292f",
     "terminalCursor.background": "#ffffff",
     "editor.background": "#ffffff",
@@ -31,7 +31,8 @@
     "tab.inactiveForeground": "#57606a",
     "statusBar.background": "#f6f8fa",
     "statusBar.foreground": "#57606a",
-    "focusBorder": "#FF6B35",
-    "errorForeground": "#cf222e"
+    "focusBorder": "#c2410c",
+    "errorForeground": "#cf222e",
+    "terminal.selectionBackground": "#ffd9c7"
   }
 }
