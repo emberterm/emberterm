@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { focusCurrentPane } from "../session/copyLast.js";
   import { allThemes, setTheme } from "../theme/store.js";
   import type { Profile } from "../ipc/client.js";
 
@@ -194,6 +195,8 @@
       query = "";
       selectedIdx = 0;
       requestAnimationFrame(() => inputEl?.focus());
+      // However it closes. An entry that moves focus elsewhere (Settings, a new tab, a split) does so after this.
+      return focusCurrentPane;
     }
   });
 
