@@ -14,6 +14,12 @@ out of the box.
 | Dracula | Dark |
 | GitHub Dark | Dark |
 | Solarized Dark | Dark |
+| Blueprint | Dark |
+| Amber CRT | Dark |
+| Moss | Dark |
+| Aubergine | Dark |
+| Newsprint | Light |
+| High Contrast | Dark (every color at least 7:1, except normal black) |
 
 Switch themes via `Ctrl+Shift+P` → type "Theme" — or open **Settings → Appearance**. Your choice is remembered across restarts.
 

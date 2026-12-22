@@ -199,7 +199,7 @@ describe("SettingsPanel: saving fails", () => {
 describe("SettingsPanel: themes", () => {
   it("shows a few themes, then all of them", async () => {
     expect(text()).not.toContain("Solarized Dark");
-    await click("Show all 7 themes");
+    await click("Show all 13 themes");
     expect(text()).toContain("Solarized Dark");
   });
 

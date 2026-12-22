@@ -3,6 +3,24 @@ import { describe, it, expect } from "vitest";
 import { contrast } from "./contrast.js";
 import { builtInThemes } from "./store.js";
 
+it("lists the built-in schemes, Ember Dark first because it is the default", () => {
+  expect(builtInThemes.map((t) => t.name)).toEqual([
+    "Ember Dark", "Ember Light", "Tokyo Night", "Catppuccin Mocha", "Dracula", "GitHub Dark", "Solarized Dark",
+    "Blueprint", "Amber CRT", "Moss", "Aubergine", "Newsprint", "High Contrast",
+  ]);
+  expect(new Set(builtInThemes.map((t) => t.id)).size).toBe(builtInThemes.length);
+});
+
+// EmberTerm's own schemes promise this for every terminal color; the others keep their official palettes.
+it.each([["Blueprint", 4.5], ["Amber CRT", 4.5], ["Moss", 4.5], ["Aubergine", 4.5], ["Newsprint", 4.5], ["High Contrast", 7]])(
+  "%s has terminal colors of at least %s to 1",
+  (name, least) => {
+    // Normal black is excepted: programs use it as a background or for text meant to be faint.
+    const { background, cursorAccent: _a, selectionBackground: _s, black: _b, ...colors } = builtInThemes.find((t) => t.name === name)!.xterm;
+    for (const [key, color] of Object.entries(colors)) expect(contrast(color, background), key).toBeGreaterThanOrEqual(least);
+  },
+);
+
 describe.each(builtInThemes.map((t) => [t.name, t] as const))("%s", (_name, { vars, xterm }) => {
   const surfaces = ["--bg", "--bg-elev", "--status-bg", "--tab-active-bg", "--tab-inactive-bg"];
 
@@ -10,6 +28,10 @@ describe.each(builtInThemes.map((t) => [t.name, t] as const))("%s", (_name, { va
     // Solarized's own text color is 4.1 to 1 on its background; the official palette is left alone.
     if (label === "--fg" && _name === "Solarized Dark") return;
     for (const surface of surfaces) expect(contrast(vars[label], vars[surface]), `on ${surface}`).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("has main button text that reads on the accent", () => {
+    expect(contrast(vars["--accent-fg"], vars["--accent"])).toBeGreaterThanOrEqual(4.5);
   });
 
   it("has a selection that shows on the background", () => {
