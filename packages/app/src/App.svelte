@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { tick } from "svelte";
   import TabPane from "./terminal/TabPane.svelte";
   import TitleBar from "./chrome/TitleBar.svelte";
   import StatusBar from "./chrome/StatusBar.svelte";
@@ -28,7 +27,7 @@
   import { duplicateIndex } from "./session/duplicateTab.js";
   import { previewLabel } from "./preview/format.js";
   import { togglePreview, handlePaneCommand } from "./session/previewActions.js";
-  import { copyFocusedPaneLastOutput, focusCurrentPane, jumpPrompt } from "./session/copyLast.js";
+  import { copyFocusedPaneLastOutput, jumpPrompt } from "./session/copyLast.js";
   import { followAttention, jumpToAttention, showPane } from "./session/notify.js";
   import { toSnapshot, clampActiveTab, type SavedSession, type SavedTab, type SavedPane } from "./stores/sessionSnapshot.js";
   import { startSavedTab, startSavedTabs, addStartedTab } from "./session/restore.js";
@@ -185,12 +184,6 @@
   // must not make Rust pick a different shell than the tab is labelled with.
   const spawnSavedPane = (p: SavedPane) => spawnPane(resolveProfile(p.profile_id)?.id, p.cwd, p.history);
 
-  async function jumpFromPalette(dir: "prev" | "next") {
-    await tick(); // the palette had the focus: wait until it is gone
-    jumpPrompt(dir);
-    focusCurrentPane();
-  }
-
   async function openNewTab(profileId?: string, cwd?: string, history?: string[]): Promise<string | null> {
     try {
       await loadProfiles();
@@ -314,7 +307,7 @@
 </div>
 
 <!-- Modals outside .app — unaffected by window opacity -->
-<CommandPalette open={paletteOpen} profiles={profileCache} {defaultProfileId} onClose={() => (paletteOpen = false)} onNewTab={openNewTab} onSplit={splitActiveTab} onOpenSettings={() => (settingsOpen = true)} onPreviewFile={togglePreview} onCopyLastOutput={(raw) => copyFocusedPaneLastOutput({ raw })} onJumpPrompt={jumpFromPalette} />
+<CommandPalette open={paletteOpen} profiles={profileCache} {defaultProfileId} onClose={() => (paletteOpen = false)} onNewTab={openNewTab} onSplit={splitActiveTab} onOpenSettings={() => (settingsOpen = true)} onPreviewFile={togglePreview} onCopyLastOutput={(raw) => copyFocusedPaneLastOutput({ raw })} onJumpPrompt={jumpPrompt} />
 <SettingsPanel open={settingsOpen} onClose={() => (settingsOpen = false)} onTestProfile={(id) => openNewTab(id)} />
 {#if showWelcome}
   <WelcomeScreen onComplete={async (profileId) => { showWelcome = false; if ($tabs.length === 0) await openNewTab(profileId); }} />
