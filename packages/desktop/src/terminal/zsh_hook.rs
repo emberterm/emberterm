@@ -8,7 +8,8 @@ use super::shell_hooks::{apply_restore_dir, HookInput, SpawnPlan};
 /// any of the user's files run; the hook keeps them in unexported variables.
 ///
 /// `precmd` prints OSC 7 and 133;A like the bash hook, seeds history once from `EMBER_HIST`, and
-/// reports the command `preexec` saw as OSC 133;E with the nonce. Both encode `%`, ESC, BEL, CR and LF
+/// reports the command `preexec` saw as OSC 133;E with the nonce, then its exit code as
+/// `133;ember-done;<nonce>;<code>`. Both encode `%`, ESC, BEL, CR and LF
 /// so the text cannot end the sequence early, the folder also `#` and `?` (it is a URL path), the
 /// command also `;`. `preexec` prints
 /// 133;C, "a program started". zsh keeps `$?` across hook functions. Seeds added with `print -s`
@@ -28,6 +29,7 @@ if [[ -r ${ZDOTDIR:-$HOME}/.zshenv ]]; then
 fi
 if [[ -o interactive ]]; then
   __ember_precmd() {
+    local s=$?
     emulate -L zsh
     local p=${PWD//\%/%25} h l
     p=${p//\#/%23}; p=${p//\?/%3F}; p=${p//$'\e'/%1B}; p=${p//$'\a'/%07}
@@ -42,10 +44,13 @@ if [[ -o interactive ]]; then
       h=${h//;/%3B}; h=${h//$'\r'/%0D}; h=${h//$'\n'/%0A}
       builtin printf '\033]133;E;%s;%s\033\\' "$__ember_nonce" "$h"
     fi
-    __ember_cmd=
+    if [[ -n $__ember_ran && -n $__ember_nonce ]]; then
+      builtin printf '\033]133;ember-done;%s;%s\033\\' "$__ember_nonce" "$s"
+    fi
+    __ember_cmd= __ember_ran=
   }
   __ember_preexec() {
-    __ember_cmd=$1
+    __ember_cmd=$1 __ember_ran=1
     builtin printf '\033]133;C\033\\'
   }
   autoload -Uz add-zsh-hook

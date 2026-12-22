@@ -94,7 +94,7 @@ fn wsl_forwards_hook_and_restore_dir_via_wslenv() {
     let plan = prepare(&i);
     assert_eq!(env(&plan, "EMBER_CWD"), Some("/home/me/api"));
     let pc = env(&plan, "PROMPT_COMMAND").unwrap();
-    assert!(pc.starts_with("[ -n \"$EMBER_CWD\" ]"));
+    assert!(pc.starts_with("__ember_s=$?; [ -n \"$EMBER_CWD\" ]"));
     assert!(pc.contains("]7;file://localhost%s"));
     assert_eq!(
         env(&plan, "WSLENV"),
@@ -177,7 +177,7 @@ fn bash_hook_escapes_percent_and_control_chars_and_keeps_status() {
     assert!(pc.contains("%1B") && pc.contains("%07"), "{pc}");
     assert!(pc.contains("%23") && pc.contains("%3F"), "{pc}");
     assert!(
-        pc.contains("local s=$?") && pc.contains("return $s"),
+        pc.starts_with("__ember_s=$?;") && pc.contains("return $s"),
         "{pc}"
     );
 }
@@ -323,7 +323,7 @@ fn hooks_emit_command_marks() {
 }
 
 /// A token made at run time, like the real one (random per session), not a literal in the source.
-fn test_nonce() -> String {
+pub(crate) fn test_nonce() -> String {
     format!("n{}", std::process::id())
 }
 
@@ -419,7 +419,7 @@ fn restored_history_keeps_only_the_newest_ten_short_lines() {
 
 /// A real bash for the end-to-end test. On Windows `bash` on PATH is usually the WSL launcher, which
 /// is not the shell this hook runs in, so only Git Bash is used there.
-fn test_bash() -> Option<std::path::PathBuf> {
+pub(crate) fn test_bash() -> Option<std::path::PathBuf> {
     let path = if cfg!(windows) {
         std::path::PathBuf::from(r"C:\Program Files\Git\bin\bash.exe")
     } else {
@@ -443,7 +443,7 @@ fn bash_hook_end_to_end() {
     let tok = test_nonce();
     let mut child = Command::new(&bash)
         .args(["--norc", "--noprofile", "-i"])
-        .env("PROMPT_COMMAND", BASH_OSC7)
+        .env("PROMPT_COMMAND", bash_hook::PROMPT_COMMAND)
         .env("EMBER_HIST", "-n x\necho $HOME `id`")
         .env("EMBER_NONCE", &tok)
         .env("HISTFILE", hist_file.to_string_lossy().replace('\\', "/"))
@@ -502,7 +502,7 @@ fn bash_hook_encodes_the_folder_as_a_url_path() {
             "-c",
             r#"eval "$PROMPT_COMMAND"; PWD=$EMBER_TEST_PWD; __ember_osc7"#,
         ])
-        .env("PROMPT_COMMAND", BASH_OSC7)
+        .env("PROMPT_COMMAND", bash_hook::PROMPT_COMMAND)
         .env("EMBER_TEST_PWD", URL_HOSTILE_PWD)
         .output()
         .unwrap();
@@ -542,7 +542,7 @@ fn zsh_hook_encodes_the_folder_as_a_url_path() {
     assert!(out.contains(URL_HOSTILE_ENCODED), "{out:?}");
 }
 
-fn bash_major(bash: &std::path::Path) -> u32 {
+pub(crate) fn bash_major(bash: &std::path::Path) -> u32 {
     let out = std::process::Command::new(bash)
         .args(["-c", "echo ${BASH_VERSINFO[0]}"])
         .output()
@@ -818,4 +818,41 @@ fn zsh_hook_end_to_end() {
     assert_eq!(out.matches("133;E;").count(), 4, "{out}");
     // Neither the nonce nor the history is passed on to programs the shell starts.
     assert!(out.contains("leak=[]"), "{out}");
+}
+
+/// Skipped where zsh is not installed (Windows).
+#[test]
+fn zsh_reports_the_exit_code_of_each_command() {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    if Command::new("zsh").arg("--version").output().is_err() {
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let hook = super::zsh_hook::write_dir(&tmp.path().join("cache")).unwrap();
+    let tok = test_nonce();
+    let mut child = Command::new("zsh")
+        .args(["-i", "+Z"])
+        .env("HOME", tmp.path())
+        .env("ZDOTDIR", &hook)
+        .env("EMBER_NONCE", &tok)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(b"\ntrue\nfalse\n\n(exit 42)\nsh -c 'kill -INT $$'\nexit\n")
+        .unwrap();
+    let out = String::from_utf8_lossy(&child.wait_with_output().unwrap().stdout).into_owned();
+    let mark = format!("133;ember-done;{tok};");
+    let codes: Vec<&str> = out
+        .split(mark.as_str())
+        .skip(1)
+        .map(|rest| rest.split('\x1b').next().unwrap())
+        .collect();
+    assert_eq!(codes, ["0", "1", "42", "130"], "{out}");
 }

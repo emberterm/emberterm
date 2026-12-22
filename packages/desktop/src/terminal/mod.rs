@@ -1,8 +1,10 @@
+mod bash_hook;
 pub mod busy;
 pub mod events;
 pub(crate) mod flow;
 mod output;
 pub mod pty;
+mod pwsh_hook;
 pub mod session;
 pub mod shell_hooks;
 pub mod which;

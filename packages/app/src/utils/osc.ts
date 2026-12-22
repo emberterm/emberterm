@@ -74,3 +74,16 @@ export function parseOsc133Command(data: string, nonce: string): string | null {
     return raw;
   }
 }
+
+/**
+ * OSC 133;ember-done;<nonce>;<exit code>[;<ms>] from our prompt hooks: the command that ran since the
+ * last prompt ended. Not the standard `D`: `parseOsc133` reads that as "idle" (see `isPromptStart`),
+ * and any program can print it. pwsh sends the duration; for the other shells it is null and the
+ * caller measures from `C`. Returns null for every other mark, a wrong nonce or malformed numbers.
+ */
+export function parseOsc133Done(data: string, nonce: string): { exitCode: number; durationMs: number | null } | null {
+  const prefix = `ember-done;${nonce};`;
+  if (!nonce || !data.startsWith(prefix)) return null;
+  const m = /^(-?\d{1,10})(?:;(\d{1,15}))?$/.exec(data.slice(prefix.length));
+  return m && { exitCode: Number(m[1]), durationMs: m[2] === undefined ? null : Number(m[2]) };
+}
