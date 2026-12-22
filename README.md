@@ -1,4 +1,9 @@
-<h1 align="center">EmberTerm</h1>
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg">
+    <img src="docs/logo-light.svg" alt="EmberTerm">
+  </picture>
+</h1>
 
 <p align="center"><b>A light terminal for Windows and macOS that brings your tabs back.</b></p>
 

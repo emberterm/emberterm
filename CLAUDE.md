@@ -101,6 +101,7 @@ packages/app/src/
     menuPosition.ts, portal.ts   ← context menus stay on screen and paint above the status bar
     updater.ts           ← createUpdater(deps): check → available card → install (download, install, relaunch) only on the second click; late answers ignored
     releaseNotes.ts      ← versions between yours and the new one, notes trimmed to Highlights/Changes/Fixes, dates
+  brand/                 ← Mark.svelte (the coal; `flat` under 32px) and Logo.svelte (mark + drawn name); the app icon sources are app-icon.svg and app-icon-macos.svg
   chrome/
     TitleBar.svelte, TabStrip.svelte, ProfileMenu.svelte, StatusBar.svelte, Toasts.svelte, ConfirmDialog.svelte
     TabMenu.svelte       ← tab right-click menu: duplicate, move, close (rename is a double-click on the title)

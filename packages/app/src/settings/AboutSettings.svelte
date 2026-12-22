@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { getVersion } from "@tauri-apps/api/app";
   import { openUrl } from "@tauri-apps/plugin-opener";
+  import Logo from "../brand/Logo.svelte";
   import UpdateSection from "./UpdateSection.svelte";
   import { ISSUES_URL, REPO_URL } from "./links.js";
 
@@ -19,15 +20,9 @@
 </script>
 
 <div class="about">
-  <header class="hero">
-    <svg class="mark" viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M12 2.5 C 13 6, 16 7, 16.5 11 C 17 14.5, 14.8 17, 12 17 C 9.2 17, 7 14.5, 7.5 11 C 8 7.5, 12 7, 12 2.5 Z" fill="currentColor" opacity="0.95"/>
-      <path d="M12 8.5 C 12.5 10.5, 14 11.2, 14 13.2 C 14 14.8, 13 16, 12 16 C 11 16, 10 14.8, 10 13.2 C 10 11.2, 11.5 11, 12 8.5 Z" fill="#fff" opacity="0.55"/>
-    </svg>
-    <div>
-      <h3>EmberTerm</h3>
-      <p class="sub">A light terminal for Windows and macOS{#if version}{" "}· v{version}{/if}</p>
-    </div>
+  <header>
+    <h3><Logo /></h3>
+    <p class="sub">A light terminal for Windows and macOS{#if version}{" "}· v{version}{/if}</p>
   </header>
 
   <p class="body">
@@ -59,12 +54,8 @@
 <style>
   .about { display: flex; flex-direction: column; gap: 20px; max-width: 560px; padding-top: 16px; }
 
-  .hero { display: flex; align-items: center; gap: 16px; }
-
-  .mark { width: 56px; height: 56px; color: var(--accent); flex-shrink: 0; }
-
-  h3 { margin: 0; font-size: 20px; font-weight: 600; color: var(--fg); }
-  .sub { margin: 2px 0 0; font-size: 13px; color: var(--fg-muted); }
+  h3 { margin: 0; }
+  .sub { margin: 10px 0 0; font-size: 13px; color: var(--fg-muted); }
 
   .section { display: flex; flex-direction: column; gap: 8px; }
 
