@@ -17,6 +17,7 @@ mod ssh;
 mod state;
 mod terminal;
 mod watcher;
+mod workspaces;
 
 fn main() {
     tracing_subscriber::fmt()
@@ -79,6 +80,9 @@ fn main() {
             preview::preview_resolve,
             releases::releases_fetch,
             ssh::ssh_hosts,
+            workspaces::workspace_list,
+            workspaces::workspace_save,
+            workspaces::workspace_delete,
             desktop_notify::notification_show,
         ])
         .run(tauri::generate_context!())

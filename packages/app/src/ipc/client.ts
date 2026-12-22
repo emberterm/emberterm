@@ -1,6 +1,6 @@
 import { invoke, Channel } from "@tauri-apps/api/core";
 import { toBytes } from "../terminal/outputSink.js";
-import type { SavedSession } from "../stores/sessionSnapshot.js";
+import type { SavedSession, SavedTab } from "../stores/sessionSnapshot.js";
 import type { InstalledFont } from "../utils/fontFamily.js";
 
 export type SessionId = string;
@@ -141,6 +141,27 @@ export async function sessionSave(session: SavedSession): Promise<void> {
 /** Warnings from loading config/profiles at startup (drained on read). */
 export async function startupWarnings(): Promise<StartupWarning[]> {
   return invoke("startup_warnings");
+}
+
+/** A named set of tabs; `id` is its file name without the extension. */
+export interface Workspace {
+  id: string;
+  name: string;
+  tabs: SavedTab[];
+}
+
+/** Reads the workspace files; broken ones are moved aside and reported in `warnings`. */
+export async function workspaceList(): Promise<{ workspaces: Workspace[]; warnings: StartupWarning[] }> {
+  return invoke("workspace_list");
+}
+
+/** False if the name is taken and `replace` is false; nothing is saved then. */
+export async function workspaceSave(name: string, tabs: SavedTab[], replace: boolean): Promise<boolean> {
+  return invoke("workspace_save", { name, tabs, replace });
+}
+
+export async function workspaceDelete(id: string): Promise<void> {
+  return invoke("workspace_delete", { id });
 }
 
 /** Returns true when no config.toml exists yet (first run). */

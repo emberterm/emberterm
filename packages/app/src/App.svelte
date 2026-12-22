@@ -10,13 +10,15 @@
   import { shortcutFor } from "./utils/shortcuts.js";
   import { closeWindowWhenEmpty } from "./session/closeWindow.js";
   import { isPaneBusy } from "./stores/paneBusy.js";
-  import { sessionClose, sessionBusy, configIsFirstRun, configGet, profileList, startupWarnings, sessionLoad, sessionSave, type Profile } from "./ipc/client.js";
+  import { sessionClose, sessionBusy, configIsFirstRun, configGet, profileList, startupWarnings, sessionLoad, sessionSave, type Profile, type Workspace } from "./ipc/client.js";
   import { loadFontConfig } from "./theme/fontStore.js";
   import { loadTerminalConfig } from "./stores/terminalConfigStore.js";
   import { loadPadding } from "./theme/paddingStore.js";
   import { loadThemeConfig } from "./theme/store.js";
   import { removeOutputSink } from "./terminal/outputSink.js";
   import ConfirmDialog from "./chrome/ConfirmDialog.svelte";
+  import SaveWorkspace from "./workspace/SaveWorkspace.svelte";
+  import DeleteWorkspace from "./workspace/DeleteWorkspace.svelte";
   import { gitInfo, followGit } from "./stores/gitStatus.js";
   import { terminalConfig } from "./stores/terminalConfigStore.js";
   import { shouldConfirmClose } from "./session/confirmClose.js";
@@ -44,6 +46,8 @@
   let paletteOpen = $state(false);
   let paletteQuery = $state("");
   let settingsOpen = $state(false);
+  let savingWorkspace = $state(false);
+  let deletingWorkspace = $state<Workspace | null>(null);
   let showWelcome = $state(false);
   let termCols = $state(0);
   let termRows = $state(0);
@@ -136,7 +140,7 @@
     const action = shortcutFor(e);
     if (!action) return;
     e.preventDefault();
-    if (settingsOpen) return; // it is modal: nothing behind it reacts to keys
+    if (settingsOpen || savingWorkspace || deletingWorkspace) return; // it is modal: nothing behind it reacts to keys
     switch (action) {
       case "palette": if (paletteOpen) paletteOpen = false; else openPalette(); break;
       case "newTab": openNewTab(); break;
@@ -231,10 +235,20 @@
     if (at >= 0) moveTab(id, at);
   }
 
-  async function restoreSession(saved: SavedSession): Promise<boolean> {
+  /** Adds saved tabs after the current ones; their SSH panes wait for Enter. */
+  async function openSavedTabs(saved: SavedTab[]): Promise<string[]> {
     await loadProfiles();
-    const ids = (await startSavedTabs(saved.tabs, spawnSavedPane(false)))
+    return (await startSavedTabs(saved, spawnSavedPane(false)))
       .map((s) => addStartedTab(s, addSavedTab, resolvedId)).filter((id) => id !== null);
+  }
+
+  async function openWorkspace(w: Workspace) {
+    const [first] = await openSavedTabs(w.tabs);
+    if (first) activateTab(first);
+  }
+
+  async function restoreSession(saved: SavedSession): Promise<boolean> {
+    const ids = await openSavedTabs(saved.tabs);
     if (!ids.length) return false;
     activateTab(ids[Math.min(clampActiveTab(saved), ids.length - 1)]);
     return true;
@@ -316,11 +330,13 @@
 </div>
 
 <!-- Modals outside .app — unaffected by window opacity -->
-<CommandPalette open={paletteOpen} initialQuery={paletteQuery} profiles={profileCache} {defaultProfileId} onClose={() => (paletteOpen = false)} onNewTab={openNewTab} onSplit={splitActiveTab} onOpenSettings={() => (settingsOpen = true)} onPreviewFile={togglePreview} onCopyLastOutput={(raw) => copyFocusedPaneLastOutput({ raw })} onJumpPrompt={jumpPrompt} />
+<CommandPalette open={paletteOpen} initialQuery={paletteQuery} profiles={profileCache} {defaultProfileId} onClose={() => (paletteOpen = false)} onNewTab={openNewTab} onSplit={splitActiveTab} onOpenSettings={() => (settingsOpen = true)} onPreviewFile={togglePreview} onCopyLastOutput={(raw) => copyFocusedPaneLastOutput({ raw })} onJumpPrompt={jumpPrompt} onSaveWorkspace={() => (savingWorkspace = true)} onOpenWorkspace={openWorkspace} onDeleteWorkspace={(w) => (deletingWorkspace = w)} />
 <SettingsPanel open={settingsOpen} onClose={() => (settingsOpen = false)} onTestProfile={(id) => openNewTab(id)} />
 {#if showWelcome}
   <WelcomeScreen onComplete={async (profileId) => { showWelcome = false; if ($tabs.length === 0) await openNewTab(profileId); }} />
 {/if}
+{#if savingWorkspace}<SaveWorkspace onClose={() => (savingWorkspace = false)} />{/if}
+{#if deletingWorkspace}<DeleteWorkspace workspace={deletingWorkspace} onClose={() => (deletingWorkspace = null)} />{/if}
 {#if pendingClose}
   <ConfirmDialog
     title="Close this tab?"

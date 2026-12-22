@@ -31,7 +31,7 @@ The project is a **pnpm + Cargo workspace**:
 packages/desktop/src/
   main.rs                ← Tauri entry, plugins, AppState registration
   state.rs               ← AppState (sessions, config, profiles, startup warnings), lock_or_recover
-  ipc.rs                 ← most #[tauri::command] handlers (font_list is in fonts.rs, the preview commands in preview.rs, session_write in session_write.rs)
+  ipc.rs                 ← most #[tauri::command] handlers (font_list is in fonts.rs, the workspace commands in workspaces.rs, the preview commands in preview.rs, session_write in session_write.rs)
   session_write.rs       ← session_write: the input bytes are the raw request body, the session id is the `id` header
   fonts.rs               ← font_list: installed font families (fontdb), for the font picker
   fsutil.rs              ← write_atomic, quarantine, load_user_file, StartupWarning
@@ -40,6 +40,7 @@ packages/desktop/src/
   desktop_notify.rs      ← notification_show: a Windows toast through the `windows` crate (a click focuses the window and emits notification:clicked), osascript on macOS (no click)
   config.rs              ← Config TOML + loading; save_to refuses to overwrite a broken file
   session_store.rs       ← session.json (tabs, splits, folders, per-pane command history) load/save
+  workspaces.rs          ← named workspaces: one JSON file each in `workspaces/` (list, save, delete); slug file names, no command history
   watcher.rs             ← notify watcher: config.toml / profiles hot-reload, app:warning
   ssh.rs                 ← ssh_hosts: Host names of ~/.ssh/config (Include, no wildcards), read on every call; profile_for: `ssh -- <name>` for a name that is still in it
   releases.rs            ← releases_fetch: stable GitHub releases (newest first, max 30) for the update card's in-between notes; parse_releases is pure
@@ -68,6 +69,7 @@ packages/app/src/
     sessionSnapshot.ts   ← tabs → SavedSession (session.json shape)
     terminalConfigStore.ts
     sshHosts.ts          ← SSH hosts for the menu and the palette; read again each time one opens
+    workspaces.ts        ← saved workspaces for the palette; read again each time it opens
     savedValue.ts        ← a store and where it is saved: a change shows at once and goes back, with a toast, if saving fails
     gitStatus.ts         ← git info for the status bar: one lookup per folder at a time, one follow-up for a burst; followGit refreshes when a pane of the active tab is back at a prompt
     commandDone.ts       ← "a command finished" event per pane: exit code, duration, command (onCommandDone; used by session/notify.ts)
@@ -122,6 +124,8 @@ packages/app/src/
     TabMenu.svelte       ← tab right-click menu: duplicate, move, close (rename is a double-click on the title)
     tabDrop.ts           ← drag-to-reorder: which half of a tab the pointer is over decides before/after
   palette/CommandPalette.svelte ← Ctrl+Shift+P: tabs, profiles, splits, themes, Preview Markdown file
+                           workspaceItems.ts: its workspace entries (the per-workspace delete entries show only in a search)
+  workspace/             ← SaveWorkspace.svelte (name + a checkbox per tab, asks before replacing), DeleteWorkspace.svelte
   settings/              ← SettingsPanel (the frame: pages, search, Escape order, unsaved profile edits), items.ts (every setting as data: pages and
                            search results are both drawn from it), SettingGroups → SettingItem (item → its control) → SettingRow; Switch, Segmented,
                            NumberStepper, FontPicker, ThemePicker, ThemeImport, ProfileEditor, profileSettings.svelte.ts, AboutSettings, UpdateSection;
@@ -256,6 +260,9 @@ Closing a tab asks first when `paneBusy` says a command is running; shells witho
 | `sessionBusy(id)` | `Promise<boolean>` | child process running under the shell (fallback when no OSC 133) |
 | `sessionLoad()` | `Promise<{ session, warning }>` | reads `session.json` |
 | `sessionSave(session)` | `Promise<void>` | atomic write |
+| `workspaceList()` | `Promise<{ workspaces, warnings }>` | named workspaces; a broken file is moved aside and in `warnings` |
+| `workspaceSave(name, tabs, replace)` | `Promise<boolean>` | false, and nothing saved, if the name is taken and `replace` is false |
+| `workspaceDelete(id)` | `Promise<void>` | |
 | `startupWarnings()` | `Promise<StartupWarning[]>` | drained on read |
 | `profileList()` / `profileUpsert(p)` / `profileDelete(id)` | | |
 | `configGet()` / `configUpdate(patch)` / `configIsFirstRun()` | | `configUpdate` refuses to overwrite a broken file |
@@ -299,6 +306,7 @@ Folder, busy state, title, bell and clipboard come from xterm.js handlers (`util
 - Tab panes hide with `visibility: hidden`, never `display: none`: xterm's ResizeObserver would measure 0-width cells and corrupt full-screen programs. A hidden pane is also moved off screen (`transform`, so its layout size stays): xterm pauses rendering only when its IntersectionObserver sees the terminal leave the viewport, and that ignores `visibility`. WebGL is attached when a pane is shown and kept for the 6 most recently shown panes (`terminal/webglRenderer.ts`), well under the webview's ~16 contexts
 - Command history rides on the hook's `OSC 133;E` mark (percent-encoded, with the session nonce, so a mark a program printed itself is ignored). `utils/history.ts` drops commands that start with a space, span lines, or look like secrets
 - An SSH pane has `profile_id: "ssh:<name>"` and no profile file: `pickProfile` makes one up, and Rust builds the command itself, so `session.json` can only name a host, never a command. Its folder (OSC 7) is dropped in `setPaneCwd` and its files are not previewed, because the same path can exist on this computer. Restoring one must never connect
+- People may share a workspace file, so `workspaces.rs` drops command history when it writes one and when it reads one, and it must never hold a command to run. Opening one takes the same path as session restore (network folders refused, missing profile → default, SSH panes wait for Enter). An id from the frontend is only compared with the files that are there, never made into a path
 - `session.json` and `config.toml` grow additively with `#[serde(default)]`, so `version` stays 1 and old files still load
 - Text a program sends for a notification is untrusted: it goes through `cleanNotifyText`, is always headed "EmberTerm · tab", and reaches the toast as text nodes (Windows) or arguments (`osascript`), never as markup or script. Windows shows toasts only for a registered app ID, so in `pnpm dev` they need an installed EmberTerm
 - Programs cannot set the clipboard (OSC 52) unless `behavior.osc52_clipboard` is on; Markdown preview on `cat` is `behavior.preview_on_cat`, also off by default

@@ -1,9 +1,11 @@
 <script lang="ts">
   import { focusCurrentPane } from "../session/copyLast.js";
   import { allThemes, setTheme } from "../theme/store.js";
-  import type { Profile } from "../ipc/client.js";
+  import type { Profile, Workspace } from "../ipc/client.js";
   import { sshProfileId } from "../session/profiles.js";
   import { hostDetail, refreshSshHosts, sshHosts } from "../stores/sshHosts.js";
+  import { refreshWorkspaces, workspaces } from "../stores/workspaces.js";
+  import { workspaceItems, type PaletteItem } from "./workspaceItems.js";
 
   interface Props {
     open: boolean;
@@ -16,24 +18,18 @@
     onPreviewFile?: () => void;
     onCopyLastOutput?: (raw: boolean) => void;
     onJumpPrompt?: (dir: "prev" | "next") => void;
+    onSaveWorkspace?: () => void;
+    onOpenWorkspace?: (w: Workspace) => void;
+    onDeleteWorkspace?: (w: Workspace) => void;
     profiles?: Profile[];
     defaultProfileId?: string;
   }
 
   let {
     open, initialQuery = "", onClose, onNewTab, onSplit, onOpenSettings, onPreviewFile, onCopyLastOutput, onJumpPrompt,
+    onSaveWorkspace, onOpenWorkspace, onDeleteWorkspace,
     profiles = [], defaultProfileId = "",
   }: Props = $props();
-
-  interface PaletteItem {
-    id: string;
-    label: string;
-    section: string;
-    kind: "command" | "profile" | "theme";
-    shortcut?: string;
-    badge?: string;
-    action: () => void;
-  }
 
   let query = $state("");
   let selectedIdx = $state(0);
@@ -109,6 +105,13 @@
       },
     ];
 
+    items.push(...workspaceItems($workspaces, {
+      save: () => { onClose(); onSaveWorkspace?.(); },
+      open: (w) => { onClose(); onOpenWorkspace?.(w); },
+      remove: (w) => { onClose(); onDeleteWorkspace?.(w); },
+      search: (text) => { query = text; selectedIdx = 0; inputEl?.focus(); },
+    }));
+
     for (const profile of profiles) {
       items.push({
         id: `profile.${profile.id}`,
@@ -180,7 +183,7 @@
   }
 
   const filtered = $derived.by(() => {
-    if (!query) return baseItems;
+    if (!query) return baseItems.filter((i) => !i.searchOnly);
     return baseItems.filter((i) => fuzzyMatch(i.label, query));
   });
 
@@ -190,7 +193,7 @@
 
     if (!query && recentIds.length > 0) {
       const recentItems = recentIds
-        .map((id) => baseItems.find((i) => i.id === id))
+        .map((id) => baseItems.find((i) => i.id === id && !i.searchOnly))
         .filter((i): i is PaletteItem => !!i);
       if (recentItems.length) result.push({ label: "Recent", items: recentItems });
     }
@@ -216,6 +219,7 @@
       query = initialQuery;
       selectedIdx = 0;
       void refreshSshHosts();
+      void refreshWorkspaces();
       requestAnimationFrame(() => inputEl?.focus());
       // However it closes. An entry that moves focus elsewhere (Settings, a new tab, a split) does so after this.
       return focusCurrentPane;
