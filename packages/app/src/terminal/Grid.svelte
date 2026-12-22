@@ -20,6 +20,7 @@
   import { parseOsc7, parseOsc52, parseOsc133, parseOsc133Command } from "../utils/osc.js";
   import { markPaneBusy, forgetPane } from "../stores/paneBusy.js";
   import { getPaneNonce, forgetPaneNonce } from "../session/nonces.js";
+  import { connectSshPane, forgetSshPane, isWaiting, keepsPane } from "../session/sshPane.js";
   import { pushToast } from "../stores/app.js";
   import { isCopyChord, isPasteChord, isFindChord, isShiftEnter, SHIFT_ENTER, IS_MAC } from "./termKeys.js";
   import { shortcutFor } from "../utils/shortcuts.js";
@@ -71,7 +72,7 @@
     let mounted = true;
     let unlistenExit: (() => void) | undefined;
     let resizeObserver: ResizeObserver | undefined;
-    const sizer = createPtySizer((cols, rows) => sessionResize(sid, cols, rows));
+    const sizer = createPtySizer(async (cols, rows) => { if (!isWaiting(sid)) await sessionResize(sid, cols, rows); });
     ptySizer = sizer;
 
     (async () => {
@@ -155,11 +156,13 @@
       fitAddon.fit();
 
       t.onData((data) => {
+        if (isWaiting(sid)) { if (data === "\r") void reconnect(t, sid); return; }
         const bytes = new TextEncoder().encode(data);
         sessionWrite(sid, bytes).catch(console.error);
       });
 
       t.onBinary((data) => {
+        if (isWaiting(sid)) return;
         const bytes = Uint8Array.from(data, (c) => c.charCodeAt(0));
         sessionWrite(sid, bytes).catch(console.error);
       });
@@ -168,7 +171,7 @@
       getOutputSink(sid)?.attach((bytes, done) => t.write(bytes, done));
 
       unlistenExit = await onSessionExit((payload) => {
-        if (payload.session_id !== sid) return;
+        if (payload.session_id !== sid || keepsPane(sid, payload.code)) return;
         t.writeln("\r\n\x1b[2m[process exited with code " + payload.code + "]\x1b[0m");
         onExit?.(payload.code);
       });
@@ -202,6 +205,7 @@
       forgetPane(sid);
       forgetPaneCapture(sid);
       forgetPaneNonce(sid);
+      forgetSshPane(sid);
       sizer.cancel();
       ptySizer = undefined;
       fa = undefined;
@@ -274,6 +278,13 @@
       fa?.fit();
     }
   });
+
+  /** The new connection draws on an empty screen from the top, so what is there moves into the scrollback. */
+  async function reconnect(t: Terminal, sid: string) {
+    t.write(`\x1b[999;1H${"\n".repeat(t.buffer.active.cursorY + 1)}\x1b[H`);
+    await connectSshPane(sid);
+    if (!isWaiting(sid)) await sessionResize(sid, t.cols, t.rows).catch(console.error); // a new PTY is 80x24
+  }
 
   function openMenu(e: MouseEvent) {
     e.preventDefault();

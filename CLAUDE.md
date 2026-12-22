@@ -41,6 +41,7 @@ packages/desktop/src/
   config.rs              ← Config TOML + loading; save_to refuses to overwrite a broken file
   session_store.rs       ← session.json (tabs, splits, folders, per-pane command history) load/save
   watcher.rs             ← notify watcher: config.toml / profiles hot-reload, app:warning
+  ssh.rs                 ← ssh_hosts: Host names of ~/.ssh/config (Include, no wildcards), read on every call; profile_for: `ssh -- <name>` for a name that is still in it
   releases.rs            ← releases_fetch: stable GitHub releases (newest first, max 30) for the update card's in-between notes; parse_releases is pure
   preview.rs             ← Markdown preview commands: file_preview (1 MB), file_preview_image (5 MB), file_preview_stat, preview_resolve; PreviewError
   preview_path.rs        ← shell path → Windows path (Git Bash /d/x, WSL /mnt and \\wsl.localhost, pwsh); on macOS and Linux paths stay POSIX (`Host`); refuses network paths
@@ -66,6 +67,7 @@ packages/app/src/
     update.ts            ← the one updater instance (state outlives the Settings panel, so a download survives closing it)
     sessionSnapshot.ts   ← tabs → SavedSession (session.json shape)
     terminalConfigStore.ts
+    sshHosts.ts          ← SSH hosts for the menu and the palette; read again each time one opens
     savedValue.ts        ← a store and where it is saved: a change shows at once and goes back, with a toast, if saving fails
     gitStatus.ts         ← git info for the status bar: one lookup per folder at a time, one follow-up for a burst; followGit refreshes when a pane of the active tab is back at a prompt
     commandDone.ts       ← "a command finished" event per pane: exit code, duration, command (onCommandDone; used by session/notify.ts)
@@ -75,6 +77,7 @@ packages/app/src/
     autosave.ts          ← debounced save with flush/suspend
     profiles.ts          ← pickProfile: requested id → default → first
     spawnPane.ts         ← starts a PTY session, wires output + background-tab indicators
+    sshPane.ts           ← panes that run ssh: "Press Enter to connect" after a restore or a lost connection (exit 255, or -1 on Windows), one id over several connections
     restore.ts           ← restore: starts every saved pane at once, then adds the tabs in saved order (split, title, history)
     confirmClose.ts      ← whether closing a tab needs a confirmation
     closeWindow.ts       ← quit after the last tab closes
@@ -244,7 +247,8 @@ Closing a tab asks first when `paneBusy` says a command is running; shells witho
 
 | Function | Returns | Notes |
 |---|---|---|
-| `sessionCreate({ profileId?, cwd?, history?, nonce?, onOutput })` | `Promise<string>` | output arrives as raw bytes on a Channel; `history` seeds the new shell, `nonce` authenticates its command marks |
+| `sessionCreate({ id?, profileId?, cwd?, history?, nonce?, onOutput })` | `Promise<string>` | output arrives as raw bytes on a Channel; `history` seeds the new shell, `nonce` authenticates its command marks; `id` is for SSH panes only (`ssh-<uuid>`), which keep it when they connect again |
+| `sshHosts()` | `Promise<SshHost[]>` | name, user, address from `~/.ssh/config`; empty without `ssh` or a config |
 | `sessionWrite(id, bytes)` | `Promise<void>` | bytes are the raw request body and the id a header (a `Vec<u8>` argument would travel as a JSON number array, 4x the size) |
 | `sessionResize(id, cols, rows)` | `Promise<void>` | called through `terminal/ptySizer.ts`: repeats are skipped and a drag is limited to one per 100 ms |
 | `sessionClose(id)` | `Promise<void>` | |
@@ -294,6 +298,7 @@ Folder, busy state, title, bell and clipboard come from xterm.js handlers (`util
 - An update never installs or restarts without the user's second click (Install on the card): `createUpdater.check()` stops at `available`, and only `install()` downloads. The in-between notes come from `releases_fetch` after the card shows, and a failure there must never block installing
 - Tab panes hide with `visibility: hidden`, never `display: none`: xterm's ResizeObserver would measure 0-width cells and corrupt full-screen programs. A hidden pane is also moved off screen (`transform`, so its layout size stays): xterm pauses rendering only when its IntersectionObserver sees the terminal leave the viewport, and that ignores `visibility`. WebGL is attached when a pane is shown and kept for the 6 most recently shown panes (`terminal/webglRenderer.ts`), well under the webview's ~16 contexts
 - Command history rides on the hook's `OSC 133;E` mark (percent-encoded, with the session nonce, so a mark a program printed itself is ignored). `utils/history.ts` drops commands that start with a space, span lines, or look like secrets
+- An SSH pane has `profile_id: "ssh:<name>"` and no profile file: `pickProfile` makes one up, and Rust builds the command itself, so `session.json` can only name a host, never a command. Its folder (OSC 7) is dropped in `setPaneCwd` and its files are not previewed, because the same path can exist on this computer. Restoring one must never connect
 - `session.json` and `config.toml` grow additively with `#[serde(default)]`, so `version` stays 1 and old files still load
 - Text a program sends for a notification is untrusted: it goes through `cleanNotifyText`, is always headed "EmberTerm · tab", and reaches the toast as text nodes (Windows) or arguments (`osascript`), never as markup or script. Windows shows toasts only for a registered app ID, so in `pnpm dev` they need an installed EmberTerm
 - Programs cannot set the clipboard (OSC 52) unless `behavior.osc52_clipboard` is on; Markdown preview on `cat` is `behavior.preview_on_cat`, also off by default

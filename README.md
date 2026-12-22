@@ -33,7 +33,8 @@ tabs, splits, folders and your last commands. No account, no telemetry. It is bu
 - **Stays fast under load:** WebGL rendering, heavy output is batched so a flood does not freeze the window, and large pastes, window resizes and git lookups stay cheap
 - **Themes:** 13 built-in, or paste any VS Code theme JSON; the choice is remembered
 - **Settings you would expect:** fixed-width font picker, font size, padding, cursor, scrollback, bell, all of it searchable, and a shortcut list
-- **Command palette:** Ctrl+Shift+P for tabs, profiles, splits, themes and the Markdown preview
+- **SSH hosts:** open the hosts of your `~/.ssh/config` from the arrow beside `+` or the palette; EmberTerm runs your own `ssh` and never handles a password or key. A restored or dropped connection waits for Enter
+- **Command palette:** Ctrl+Shift+P for tabs, profiles, SSH hosts, splits, themes and the Markdown preview
 - **Status bar:** shell, folder, git branch and changes, size, clock
 - **Safe defaults:** programs cannot set your clipboard unless you allow it, and the app runs under a strict Content Security Policy
 - **Window memory:** size, position and maximized state come back

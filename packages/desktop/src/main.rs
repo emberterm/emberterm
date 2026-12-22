@@ -13,6 +13,7 @@ mod profile;
 mod releases;
 mod session_store;
 mod session_write;
+mod ssh;
 mod state;
 mod terminal;
 mod watcher;
@@ -77,6 +78,7 @@ fn main() {
             preview::file_preview_stat,
             preview::preview_resolve,
             releases::releases_fetch,
+            ssh::ssh_hosts,
             desktop_notify::notification_show,
         ])
         .run(tauri::generate_context!())

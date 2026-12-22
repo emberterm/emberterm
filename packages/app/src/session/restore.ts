@@ -3,6 +3,7 @@ import { sessionClose } from "../ipc/client.js";
 import { removeOutputSink } from "../terminal/outputSink.js";
 import { pushToast, restoreCustomTitle, restoreTabHistory, setTabSplit } from "../stores/app.js";
 import { forgetPaneNonce } from "./nonces.js";
+import { forgetSshPane } from "./sshPane.js";
 
 export type Started = { ok: true; id: string } | { ok: false; error: unknown };
 export interface StartedTab { tab: SavedTab; main: Started; split?: Started }
@@ -42,6 +43,7 @@ export function addStartedTab(
       sessionClose(split.id).catch(() => {});
       removeOutputSink(split.id);
       forgetPaneNonce(split.id);
+      forgetSshPane(split.id);
     }
     return null;
   }

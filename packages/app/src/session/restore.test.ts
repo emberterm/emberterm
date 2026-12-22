@@ -4,6 +4,7 @@ const calls: string[] = [];
 vi.mock("../ipc/client.js", () => ({ sessionClose: async (id: string) => { calls.push(`close ${id}`); } }));
 vi.mock("../terminal/outputSink.js", () => ({ removeOutputSink: (id: string) => calls.push(`sink ${id}`) }));
 vi.mock("./nonces.js", () => ({ forgetPaneNonce: (id: string) => calls.push(`nonce ${id}`) }));
+vi.mock("./sshPane.js", () => ({ forgetSshPane: () => {} }));
 vi.mock("../stores/app.js", () => ({
   pushToast: (m: string) => calls.push(`toast ${m}`),
   restoreCustomTitle: (tab: string, title: string) => calls.push(`title ${tab} ${title}`),

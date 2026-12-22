@@ -14,6 +14,9 @@ use super::output::OutputPipe;
 use super::session::{Session, SessionId};
 use super::shell_hooks;
 
+/// How long the exit code of the process may arrive after the end of its output.
+const EXIT_CODE_GRACE: std::time::Duration = std::time::Duration::from_millis(250);
+
 /// Spawns a PTY session using `profile` (or the platform default shell when
 /// `None`) and starts the threads that read its output and send it to the
 /// webview over `on_output`.
@@ -118,7 +121,8 @@ pub fn spawn_session(
         .spawn(move || {
             let code = child
                 .wait()
-                .map(|s| i32::try_from(s.exit_code()).unwrap_or(-1))
+                // Windows codes are 32 bits: `ssh` ends with -1, Ctrl+C with 0xC000013A.
+                .map(|s| s.exit_code() as i32)
                 .unwrap_or(-1);
             emit_exit(&wait_app, &wait_sid, code, &wait_once);
         })
@@ -148,6 +152,11 @@ pub fn spawn_session(
             // Reports the exit after the last output is sent, also when this thread panics.
             let _exit_guard = OnDrop(|| {
                 pipe.close();
+                // On macOS the output ends just before the process does. The wait thread has the
+                // real exit code, and an SSH pane needs it to tell a lost connection from `exit`.
+                if !exit_once.reported() {
+                    std::thread::sleep(EXIT_CODE_GRACE);
+                }
                 emit_exit(&app_clone, &sid, 0, &exit_once);
             });
             // Waiting before taking a batch leaves output in the pipe, so a webview that falls
@@ -176,6 +185,10 @@ pub fn spawn_session(
 pub(crate) struct ExitOnce(AtomicBool);
 
 impl ExitOnce {
+    fn reported(&self) -> bool {
+        self.0.load(Ordering::SeqCst)
+    }
+
     fn first(&self) -> bool {
         !self.0.swap(true, Ordering::SeqCst)
     }

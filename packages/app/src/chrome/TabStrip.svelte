@@ -11,11 +11,12 @@
     onNewTab: (profileId?: string) => void;
     onCloseTab: (tabId: string, sessionId: string) => void;
     onDuplicateTab: (tabId: string) => void;
+    onShowHosts: () => void;
     profiles?: Profile[];
     defaultProfileId?: string;
   }
 
-  let { onNewTab, onCloseTab, onDuplicateTab, profiles = [], defaultProfileId = "" }: Props = $props();
+  let { onNewTab, onCloseTab, onDuplicateTab, onShowHosts, profiles = [], defaultProfileId = "" }: Props = $props();
 
   // Display text per tab (last folder, or the program's / user's title).
   const labels = $derived(tabLabels($tabs));
@@ -194,7 +195,7 @@
       <line x1="2" y1="7" x2="12" y2="7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
     </svg>
   </button>
-  <ProfileMenu {profiles} {defaultProfileId} onPick={(id) => onNewTab(id)} />
+  <ProfileMenu {profiles} {defaultProfileId} onPick={(id) => onNewTab(id)} {onShowHosts} />
 </div>
 
 {#if menu}

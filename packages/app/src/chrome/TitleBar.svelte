@@ -9,11 +9,12 @@
     onCloseTab: (tabId: string, sessionId: string) => void;
     onDuplicateTab: (tabId: string) => void;
     onOpenSettings: () => void;
+    onShowHosts: () => void;
     profiles?: Profile[];
     defaultProfileId?: string;
   }
 
-  let { onNewTab, onCloseTab, onDuplicateTab, onOpenSettings, profiles = [], defaultProfileId = "" }: Props = $props();
+  let { onNewTab, onCloseTab, onDuplicateTab, onOpenSettings, onShowHosts, profiles = [], defaultProfileId = "" }: Props = $props();
 
   const win = getCurrentWindow();
 
@@ -58,7 +59,7 @@
 
   <!-- Tabs (new-tab button lives inside TabStrip) -->
   <div class="tab-area">
-    <TabStrip {onNewTab} {onCloseTab} {onDuplicateTab} {profiles} {defaultProfileId} />
+    <TabStrip {onNewTab} {onCloseTab} {onDuplicateTab} {onShowHosts} {profiles} {defaultProfileId} />
   </div>
 
   <!-- Spacer -->

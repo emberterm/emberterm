@@ -2,9 +2,13 @@
   import { focusCurrentPane } from "../session/copyLast.js";
   import { allThemes, setTheme } from "../theme/store.js";
   import type { Profile } from "../ipc/client.js";
+  import { sshProfileId } from "../session/profiles.js";
+  import { hostDetail, refreshSshHosts, sshHosts } from "../stores/sshHosts.js";
 
   interface Props {
     open: boolean;
+    /** Search text to start with. */
+    initialQuery?: string;
     onClose: () => void;
     onNewTab?: (profileId?: string) => void;
     onSplit?: (direction: "horizontal" | "vertical", profileId?: string) => void;
@@ -17,7 +21,7 @@
   }
 
   let {
-    open, onClose, onNewTab, onSplit, onOpenSettings, onPreviewFile, onCopyLastOutput, onJumpPrompt,
+    open, initialQuery = "", onClose, onNewTab, onSplit, onOpenSettings, onPreviewFile, onCopyLastOutput, onJumpPrompt,
     profiles = [], defaultProfileId = "",
   }: Props = $props();
 
@@ -116,15 +120,32 @@
       });
     }
 
+    for (const host of $sshHosts) {
+      const id = sshProfileId(host.name);
+      const detail = hostDetail(host) || undefined;
+      items.push({
+        id,
+        label: `SSH: ${host.name}`,
+        section: "SSH hosts",
+        kind: "profile",
+        badge: detail,
+        action: () => { onNewTab?.(id); onClose(); },
+      });
+    }
+
     // Splitting needs a choice of shell too; the keyboard shortcuts always use the default one.
     for (const [direction, verb] of [["horizontal", "side by side"], ["vertical", "stacked"]] as const) {
-      for (const profile of profiles) {
+      const targets = [
+        ...profiles.map((p) => ({ id: p.id, name: p.name })),
+        ...$sshHosts.map((h) => ({ id: sshProfileId(h.name), name: `SSH: ${h.name}` })),
+      ];
+      for (const target of targets) {
         items.push({
-          id: `split.${direction}.${profile.id}`,
-          label: `Split ${verb}: ${profile.name}`,
+          id: `split.${direction}.${target.id}`,
+          label: `Split ${verb}: ${target.name}`,
           section: "Split pane",
           kind: "command",
-          action: () => { onSplit?.(direction, profile.id); onClose(); },
+          action: () => { onSplit?.(direction, target.id); onClose(); },
         });
       }
     }
@@ -192,8 +213,9 @@
 
   $effect(() => {
     if (open) {
-      query = "";
+      query = initialQuery;
       selectedIdx = 0;
+      void refreshSshHosts();
       requestAnimationFrame(() => inputEl?.focus());
       // However it closes. An entry that moves focus elsewhere (Settings, a new tab, a split) does so after this.
       return focusCurrentPane;

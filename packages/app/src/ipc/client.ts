@@ -8,6 +8,8 @@ export type SessionId = string;
 // ── Session commands ──────────────────────────────────────────────────────────
 
 export async function sessionCreate(opts: {
+  /** Only for SSH panes, which keep their id when they connect again. */
+  id?: SessionId;
   profileId?: string;
   /** Last folder this pane reported (OSC 7); the shell restores it if it still exists. */
   cwd?: string;
@@ -19,7 +21,7 @@ export async function sessionCreate(opts: {
 }): Promise<SessionId> {
   const channel = new Channel<ArrayBuffer>();
   channel.onmessage = (msg) => opts.onOutput(toBytes(msg));
-  return invoke("session_create", { profileId: opts.profileId ?? null, cwd: opts.cwd ?? null, history: opts.history ?? null, nonce: opts.nonce ?? null, onOutput: channel });
+  return invoke("session_create", { id: opts.id ?? null, profileId: opts.profileId ?? null, cwd: opts.cwd ?? null, history: opts.history ?? null, nonce: opts.nonce ?? null, onOutput: channel });
 }
 
 /** The bytes go as the raw request body (arguments would become a JSON array of numbers, 4x the size). */
@@ -43,6 +45,18 @@ export async function sessionAck(id: SessionId, bytes: number): Promise<void> {
 
 export async function sessionClose(id: SessionId): Promise<void> {
   return invoke("session_close", { id });
+}
+
+/** A host of ~/.ssh/config. */
+export interface SshHost {
+  name: string;
+  user: string | null;
+  address: string | null;
+}
+
+/** Hosts of ~/.ssh/config, read on each call; empty without an ssh program or a config. */
+export async function sshHosts(): Promise<SshHost[]> {
+  return invoke("ssh_hosts");
 }
 
 /** Font families installed on this computer. */

@@ -23,7 +23,8 @@
   import { spawnPane } from "./session/spawnPane.js";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { createAutosave } from "./session/autosave.js";
-  import { pickProfile } from "./session/profiles.js";
+  import { pickProfile, sshHostOf } from "./session/profiles.js";
+  import { sshExited } from "./session/sshPane.js";
   import { duplicateIndex } from "./session/duplicateTab.js";
   import { previewLabel } from "./preview/format.js";
   import { togglePreview, handlePaneCommand } from "./session/previewActions.js";
@@ -31,16 +32,17 @@
   import { followAttention, jumpToAttention, showPane } from "./session/notify.js";
   import { toSnapshot, clampActiveTab, type SavedSession, type SavedTab, type SavedPane } from "./stores/sessionSnapshot.js";
   import { startSavedTab, startSavedTabs, addStartedTab } from "./session/restore.js";
-  import { onProfilesUpdated, onConfigUpdated, onAppWarning, onNotificationClicked } from "./ipc/events.js";
+  import { onSessionExit, onProfilesUpdated, onConfigUpdated, onAppWarning, onNotificationClicked } from "./ipc/events.js";
   import {
     tabs, activeTab, activeCwd, activePaneIds, activeShell,
     addTab, removeTab, activateTab, moveTab, setPaneCwd, setTabTitle,
-    setTabSplit, clearTabSplit, pushToast,
+    setTabSplit, clearTabSplit, pushToast, paneContext,
   } from "./stores/app.js";
 
   let loading = $state(true);
   let error = $state<string | null>(null);
   let paletteOpen = $state(false);
+  let paletteQuery = $state("");
   let settingsOpen = $state(false);
   let showWelcome = $state(false);
   let termCols = $state(0);
@@ -51,6 +53,8 @@
   function shellBasename(p: string) { return (p.split(/[\\/]/).pop() ?? p).replace(/\.exe$/i, ""); }
 
   function handlePaneTitle(sessionId: string, title: string) {
+    // The Windows console first sends the path of ssh.exe; the host name says more.
+    if (/ssh\.exe$/i.test(title) && sshHostOf(paneContext(sessionId)?.profileId) !== null) return;
     setTabTitle(sessionId, /^[A-Za-z]:[\\/]|^\//.test(title) ? shellBasename(title) : title);
   }
 
@@ -104,6 +108,7 @@
     const cleanup: Array<() => void> = [];
     (async () => {
       try {
+        cleanup.push(await onSessionExit(sshExited)); // before any session starts
         showWelcome = await configIsFirstRun();
         await Promise.all([loadFontConfig(), loadTerminalConfig(), loadPadding(), loadThemeConfig(), loadDefaultProfileId()]);
         const { session, warning } = await sessionLoad();
@@ -113,7 +118,7 @@
         autosaveReady = true;
       } catch (e) { error = String(e); }
       finally { loading = false; }
-      if (!active) return;
+      if (!active) { cleanup.forEach((f) => f()); return; }
       const fns = await Promise.all([
         onAppWarning((w) => pushToast(formatWarning(w))),
         onProfilesUpdated(() => { profileList().then((p) => { profileCache = p; }).catch(() => { profileCache = []; }); }),
@@ -133,7 +138,7 @@
     e.preventDefault();
     if (settingsOpen) return; // it is modal: nothing behind it reacts to keys
     switch (action) {
-      case "palette": paletteOpen = !paletteOpen; break;
+      case "palette": if (paletteOpen) paletteOpen = false; else openPalette(); break;
       case "newTab": openNewTab(); break;
       case "closeTab": closeActiveTab(); break;
       case "settings": settingsOpen = true; break;
@@ -151,6 +156,10 @@
     }
   }
 
+  function openPalette(query = "") {
+    paletteQuery = query;
+    paletteOpen = true;
+  }
   function cycleTab(dir: 1 | -1) {
     const ts = $tabs;
     if (ts.length < 2) return;
@@ -182,7 +191,7 @@
 
   // Spawn the resolved profile, not the requested id: a dangling default_profile
   // must not make Rust pick a different shell than the tab is labelled with.
-  const spawnSavedPane = (p: SavedPane) => spawnPane(resolveProfile(p.profile_id)?.id, p.cwd, p.history);
+  const spawnSavedPane = (connect: boolean) => (p: SavedPane) => spawnPane(resolveProfile(p.profile_id)?.id, p.cwd, p.history, connect);
 
   async function openNewTab(profileId?: string, cwd?: string, history?: string[]): Promise<string | null> {
     try {
@@ -210,7 +219,7 @@
 
   async function openSavedTab(t: SavedTab): Promise<string | null> {
     await loadProfiles();
-    return addStartedTab(await startSavedTab(t, spawnSavedPane), addSavedTab, resolvedId);
+    return addStartedTab(await startSavedTab(t, spawnSavedPane(true)), addSavedTab, resolvedId);
   }
 
   async function duplicateTab(tabId: string) {
@@ -224,7 +233,7 @@
 
   async function restoreSession(saved: SavedSession): Promise<boolean> {
     await loadProfiles();
-    const ids = (await startSavedTabs(saved.tabs, spawnSavedPane))
+    const ids = (await startSavedTabs(saved.tabs, spawnSavedPane(false)))
       .map((s) => addStartedTab(s, addSavedTab, resolvedId)).filter((id) => id !== null);
     if (!ids.length) return false;
     activateTab(ids[Math.min(clampActiveTab(saved), ids.length - 1)]);
@@ -281,7 +290,7 @@
   and always appear fully opaque, regardless of the user's transparency setting.
 -->
 <div class="app">
-  <TitleBar onNewTab={openNewTab} onCloseTab={askCloseTab} onDuplicateTab={duplicateTab} onOpenSettings={() => (settingsOpen = true)} profiles={profileCache} {defaultProfileId} />
+  <TitleBar onNewTab={openNewTab} onCloseTab={askCloseTab} onDuplicateTab={duplicateTab} onOpenSettings={() => (settingsOpen = true)} onShowHosts={() => openPalette("SSH: ")} profiles={profileCache} {defaultProfileId} />
   <main class="terminal-area">
     {#if loading}
       <div class="splash">Starting shell…</div>
@@ -303,11 +312,11 @@
       {/each}
     {/if}
   </main>
-  <StatusBar shell={$activeShell} cwd={$activeCwd} gitBranch={$gitInfo.branch} gitDirty={$gitInfo.dirty} gitInsertions={$gitInfo.insertions} gitDeletions={$gitInfo.deletions} {termCols} {termRows} previewLabel={previewLabel($activeTab?.preview)} onOpenPalette={() => (paletteOpen = true)} />
+  <StatusBar shell={$activeShell} cwd={$activeCwd} gitBranch={$gitInfo.branch} gitDirty={$gitInfo.dirty} gitInsertions={$gitInfo.insertions} gitDeletions={$gitInfo.deletions} {termCols} {termRows} previewLabel={previewLabel($activeTab?.preview)} onOpenPalette={() => openPalette()} />
 </div>
 
 <!-- Modals outside .app — unaffected by window opacity -->
-<CommandPalette open={paletteOpen} profiles={profileCache} {defaultProfileId} onClose={() => (paletteOpen = false)} onNewTab={openNewTab} onSplit={splitActiveTab} onOpenSettings={() => (settingsOpen = true)} onPreviewFile={togglePreview} onCopyLastOutput={(raw) => copyFocusedPaneLastOutput({ raw })} onJumpPrompt={jumpPrompt} />
+<CommandPalette open={paletteOpen} initialQuery={paletteQuery} profiles={profileCache} {defaultProfileId} onClose={() => (paletteOpen = false)} onNewTab={openNewTab} onSplit={splitActiveTab} onOpenSettings={() => (settingsOpen = true)} onPreviewFile={togglePreview} onCopyLastOutput={(raw) => copyFocusedPaneLastOutput({ raw })} onJumpPrompt={jumpPrompt} />
 <SettingsPanel open={settingsOpen} onClose={() => (settingsOpen = false)} onTestProfile={(id) => openNewTab(id)} />
 {#if showWelcome}
   <WelcomeScreen onComplete={async (profileId) => { showWelcome = false; if ($tabs.length === 0) await openNewTab(profileId); }} />

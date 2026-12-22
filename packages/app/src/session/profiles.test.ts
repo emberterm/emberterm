@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { pickProfile } from "./profiles.js";
+import { pickProfile, sshHostOf } from "./profiles.js";
 import type { Profile } from "../ipc/client.js";
 
 const p = (id: string): Profile => ({ id, name: id, shell: id, args: [], cwd: "~", env: {} });
@@ -21,5 +21,14 @@ describe("pickProfile", () => {
   });
   it("returns undefined for an empty list", () => {
     expect(pickProfile([], "x", "y")).toBeUndefined();
+  });
+});
+
+describe("SSH hosts", () => {
+  it("are profiles of their own and never fall back to a shell", () => {
+    expect(pickProfile([], "ssh:prod-db", "")).toMatchObject({ id: "ssh:prod-db", name: "prod-db", shell: "ssh" });
+    expect(sshHostOf("ssh:prod-db")).toBe("prod-db");
+    expect(sshHostOf("gitbash")).toBeNull();
+    expect(sshHostOf(undefined)).toBeNull();
   });
 });
