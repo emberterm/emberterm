@@ -1,5 +1,6 @@
 <script lang="ts">
   import { getCurrentWindow } from "@tauri-apps/api/window";
+  import Mark from "../brand/Mark.svelte";
   import TabStrip from "./TabStrip.svelte";
   import type { Profile } from "../ipc/client.js";
 
@@ -52,11 +53,7 @@
 >
   <!-- Branding -->
   <div class="title-brand">
-    <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M12 2.5 C 13 6, 16 7, 16.5 11 C 17 14.5, 14.8 17, 12 17 C 9.2 17, 7 14.5, 7.5 11 C 8 7.5, 12 7, 12 2.5 Z" fill="currentColor" opacity="0.95"/>
-      <path d="M12 8.5 C 12.5 10.5, 14 11.2, 14 13.2 C 14 14.8, 13 16, 12 16 C 11 16, 10 14.8, 10 13.2 C 10 11.2, 11.5 11, 12 8.5 Z" fill="#fff" opacity="0.55"/>
-    </svg>
-    <span class="brand-name">Ember</span>
+    <span class="brand-mark" role="img" aria-label="EmberTerm"><Mark flat /></span>
   </div>
 
   <!-- Tabs (new-tab button lives inside TabStrip) -->
@@ -125,13 +122,6 @@
     flex-shrink: 0;
     color: var(--accent, #FF6B35);
     filter: drop-shadow(0 0 6px var(--accent-glow, rgba(255,107,53,0.35)));
-  }
-
-  .brand-name {
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    color: var(--fg-muted, #7d8590);
   }
 
   /* ── Tab area ─────────────────────────────── */

@@ -2,6 +2,7 @@
   import { configUpdate, profileUpsert, detectBuiltinProfiles, type BuiltinProfileSpec } from "../ipc/client.js";
   import { Kbd } from "@emberterm/ui";
   import { onMount } from "svelte";
+  import Logo from "../brand/Logo.svelte";
 
   interface Props {
     onComplete: (profileId: string) => void;
@@ -71,8 +72,8 @@
 <div class="overlay" role="dialog" aria-modal="true" aria-label="Welcome to EmberTerm">
   <div class="card">
     <div class="header">
-      <span class="logo" aria-hidden="true">🔥</span>
-      <h1>Welcome to EmberTerm</h1>
+      <div class="logo"><Logo /></div>
+      <h1>Welcome</h1>
       <p class="tagline">A fast, simple terminal.</p>
     </div>
 
@@ -188,11 +189,7 @@
 
   .header { text-align: center; }
 
-  .logo {
-    font-size: 40px;
-    display: block;
-    margin-bottom: 10px;
-  }
+  .logo { margin-bottom: 18px; }
 
   h1 {
     margin: 0 0 6px;

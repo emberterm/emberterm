@@ -1,13 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-  <!--
-    Ember flame icon — centered in 512×512 canvas.
-    Original flame coords: x=2..14, y=0..18 (12×18 in a 16×20 viewBox).
-    Scale = min(416/12, 416/18) = 23.11 → flame fills 277×416.
-    Offset: x=(512-277)/2=117.35, y=(512-416)/2=48
-    Transform: translate(71.13, 48) scale(23.11)  [71.13 = 117.35 - 2*23.11]
-  -->
-  <g transform="translate(71.13, 48) scale(23.11)">
-    <path d="M8 0 C8 0, 14 5, 14 11 C14 15.4 11.3 18 8 18 C4.7 18 2 15.4 2 11 C2 7 6 3 6 3 C6 3 6 7 8 8 C8 8 10 6 8 0Z" fill="#FF6B35"/>
-    <path d="M8 9 C8 9, 10 10.5 10 13 C10 14.7 9.1 16 8 16 C6.9 16 6 14.7 6 13 C6 11 8 9 8 9Z" fill="rgba(255,255,255,0.45)"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="1 0 64 64">
+  <!-- Source for packages/desktop/icons: `cargo tauri icon app-icon.svg -o packages/desktop/icons`.
+       icon.icns comes from app-icon-macos.svg instead (run it into a temporary folder and copy that one file). -->
+  <path fill="#ff6b35" d="M22 4L46 7L61 28L53 54L27 60L5 43L7 19Z"/>
+  <path fill="#ffb27a" d="M22 4L46 7L61 28L40 20Z"/>
+  <path fill="#16120f" d="M27.3 15.2L46.6 32L27.3 48.8L20.7 41.2L31.4 32L20.7 22.8Z"/>
 </svg>
