@@ -58,6 +58,21 @@ describe("vscodeToTheme", () => {
     expect(theme.vars["--danger"]).toBe("#ff3333");
   });
 
+  it("uses the normal label color for dim text, not the terminal's black", () => {
+    const theme = vscodeToTheme({ ...minimalDark, colors: { ...minimalDark.colors, "tab.inactiveForeground": "#9999aa" } }, "t");
+    expect(theme.vars["--fg-dim"]).toBe("#9999aa");
+  });
+
+  it("passes the scheme's selection color to xterm", () => {
+    const theme = vscodeToTheme({ ...minimalDark, colors: { ...minimalDark.colors, "terminal.selectionBackground": "#44475a80" } }, "t");
+    expect(theme.xterm.selectionBackground).toBe("#44475a80");
+  });
+
+  it("mixes a selection color from the accent when the scheme has none", () => {
+    const colors = { ...minimalDark.colors, "terminal.background": "#000000", focusBorder: "#ff0000" };
+    expect(vscodeToTheme({ ...minimalDark, colors }, "t").xterm.selectionBackground).toBe("#400000");
+  });
+
   it("maps xterm ANSI palette", () => {
     const theme = vscodeToTheme(minimalDark, "t");
     expect(theme.xterm.black).toBe("#000000");

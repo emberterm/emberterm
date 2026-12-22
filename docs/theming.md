@@ -56,6 +56,7 @@ Create a JSON file following the VS Code color reference. The keys EmberTerm rea
     "terminal.ansiBrightWhite": "#f0f6fc",
     "terminalCursor.foreground": "#e6edf3",
     "terminalCursor.background": "#0d1117",
+    "terminal.selectionBackground": "#4a281e",
 
     // UI chrome (title bar, tabs, status bar, settings)
     "editor.background": "#0d1117",
@@ -93,7 +94,7 @@ fallback is derived from the other colors.
 | `--border-subtle` | `panel.border` | dividers |
 | `--fg` | `terminal.foreground` | text |
 | `--fg-muted` | `tab.inactiveForeground` | secondary text |
-| `--fg-dim` | `terminal.ansiBlack` | disabled and tertiary text |
+| `--fg-dim` | `tab.inactiveForeground` | tab icons, status bar and command palette hints |
 | `--accent` | `focusBorder` | active tab, buttons, links, focus |
 | `--accent-soft`, `--accent-glow` | `focusBorder` at 12% / 35% | hover and focus ring |
 | `--danger` | `errorForeground` | destructive actions |
@@ -102,6 +103,8 @@ fallback is derived from the other colors.
 | `--tab-active-bg`, `--tab-inactive-bg`, `--tab-active-fg`, `--tab-inactive-fg` | `tab.*Background`, `tab.*Foreground` | tab strip |
 
 The terminal grid itself is colored through xterm.js from the `terminal.*` keys above (background,
-foreground, cursor and the 16 ANSI colors), not through these variables.
+foreground, cursor, selection and the 16 ANSI colors), not through these variables. Without
+`terminal.selectionBackground`, selected text gets 25% of the accent (`focusBorder`) mixed into the
+background.
 
 Use `var(--bg-elev)`, not `--bg-elevated`, in component CSS.

@@ -400,7 +400,6 @@
     text-transform: uppercase;
     letter-spacing: 0.09em;
     color: var(--fg-muted, #7d8590);
-    opacity: 0.5;
   }
 
   /* ── Items ──────────────────────────────────────────── */

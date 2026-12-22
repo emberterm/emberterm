@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { readableOn } from "./contrast.js";
+import { contrast, mix, readableOn } from "./contrast.js";
 
 describe("readableOn", () => {
   it("uses dark text on light accents", () => {
@@ -17,5 +17,32 @@ describe("readableOn", () => {
 
   it("falls back to white for a color it cannot read", () => {
     expect(readableOn("rebeccapurple")).toBe("#ffffff");
+  });
+});
+
+describe("contrast", () => {
+  it("is the WCAG ratio, in either order", () => {
+    expect(contrast("#000000", "#ffffff")).toBeCloseTo(21);
+    expect(contrast("#ffffff", "#767676")).toBeCloseTo(4.54, 2);
+    expect(contrast("#123456", "#123456")).toBe(1);
+  });
+
+  it("fails every check for a color it cannot read", () => {
+    expect(contrast("tomato", "#ffffff")).toBeNaN();
+  });
+});
+
+describe("mix", () => {
+  it("puts a share of one color into another", () => {
+    expect(mix("#ff0000", "#000000", 0.25)).toBe("#400000");
+    expect(mix("#fff", "#000", 0.5)).toBe("#808080");
+  });
+
+  it("ignores alpha, so a see-through accent still shows", () => {
+    expect(mix("#ff000010", "#000000", 0.25)).toBe("#400000");
+  });
+
+  it("has no answer for a color it cannot read", () => {
+    expect(mix("tomato", "#000000", 0.25)).toBeUndefined();
   });
 });
