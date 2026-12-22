@@ -12,6 +12,7 @@ import { activeTabId, addTab, tabs, toasts } from "../stores/app.js";
 import { forgetPane, markPaneBusy } from "../stores/paneBusy.js";
 import { copyLastOutput, forgetPaneCapture } from "../session/copyLast.js";
 import { setPaneNonce } from "../session/nonces.js";
+import { onCommandDone, type CommandDone } from "../stores/commandDone.js";
 import { attachPaneCapture } from "./paneCapture.js";
 
 const NONCE = "n0nce";
@@ -140,5 +141,16 @@ describe("attachPaneCapture with a real xterm buffer", () => {
     await copyLastOutput("s1", { raw: false });
     expect(copied()).toBe("Shell\nC:\\api>dir\nfile.txt");
     expect(writeText).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("finished commands", () => {
+  it("are reported once per command, with the pane, and not for a forged mark", async () => {
+    const seen: CommandDone[] = [];
+    const off = onCommandDone((d) => seen.push(d));
+    await write(`${A}~ $ false\r\n${C}\x1b]133;ember-done;wrong;0${ST}`);
+    await write(`${A}${E("false")}\x1b]133;ember-done;${NONCE};1${ST}~ $ \r\n${A}~ $ `);
+    off();
+    expect(seen).toEqual([{ sessionId: "s1", exitCode: 1, durationMs: expect.any(Number), command: "false" }]);
   });
 });

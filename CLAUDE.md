@@ -48,7 +48,9 @@ packages/desktop/src/
     output.rs            ← batches PTY output (8 ms or 64 KB) so a flood is not bound by per-send IPC cost
     flow.rs              ← ack-based flow control: the reader waits while too many sent bytes are unacked (session_ack)
     session.rs           ← Session struct (PTY master, writer, pid)
-    shell_hooks.rs       ← per-shell hook injection: OSC 7 folder, OSC 133 busy marks and OSC 133;E command marks (Bash/WSL/pwsh/zsh), folder and history restore
+    shell_hooks.rs       ← per-shell hook injection: OSC 7 folder, OSC 133 busy marks and OSC 133;E command marks, exit codes (Bash/WSL/pwsh/zsh), folder and history restore
+    bash_hook.rs         ← bash and WSL: the PROMPT_COMMAND and PS0 scripts
+    pwsh_hook.rs         ← PowerShell: the prompt wrapper script
     zsh_hook.rs          ← zsh: a `.zshenv` in a ZDOTDIR under the cache folder; gives back the user's ZDOTDIR, then precmd/preexec hooks
     busy.rs              ← process-tree "is a program running" check (cmd, pwsh)
     which.rs             ← PATH lookup, cached default shell
@@ -65,6 +67,7 @@ packages/app/src/
     terminalConfigStore.ts
     savedValue.ts        ← a store and where it is saved: a change shows at once and goes back, with a toast, if saving fails
     gitStatus.ts         ← git info for the status bar: one lookup per folder at a time, one follow-up for a burst; followGit refreshes when a pane of the active tab is back at a prompt
+    commandDone.ts       ← "a command finished" event per pane: exit code, duration, command (onCommandDone; for #106 and #107)
     paneBusy.ts          ← per-pane "command running" from OSC 133, not reactive (onPaneIdle tells which pane went idle)
   session/
     autosave.ts          ← debounced save with flush/suspend
@@ -89,7 +92,8 @@ packages/app/src/
     links.ts             ← http(s) links go through the opener plugin, nothing else
     previewLinks.ts      ← xterm link provider: Ctrl+click on a .md name in the output
     lastOutput.ts        ← pure: rows between prompt marks → last command's lines, split command, cap (300), format
-    paneCapture.ts       ← per pane: prompt markers (OSC 133;A / ember-prompt) and command reports, focus tracking
+    paneCapture.ts       ← per pane: prompt markers (OSC 133;A / ember-prompt) and command reports, finished commands, focus tracking
+    commandTracker.ts    ← pure: one pane's OSC 133 marks → finished commands (times from 133;C)
     termClipboard.ts     ← copySelection / pasteClipboard (moved out of Grid.svelte)
   utils/
     osc.ts               ← parseOsc7, parseOsc52, parseOsc133
@@ -284,6 +288,7 @@ Folder, busy state, title, bell and clipboard come from xterm.js handlers (`util
 - Programs cannot set the clipboard (OSC 52) unless `behavior.osc52_clipboard` is on; Markdown preview on `cat` is `behavior.preview_on_cat`, also off by default
 - `[profile.release]` lives in the workspace root `Cargo.toml`: Cargo ignores profiles in a member crate. It sets LTO, one codegen unit, `opt-level = "s"` and strip; `panic` stays `"unwind"` because the PTY threads rely on `OnDrop` running during a panic. Measured: 11.2 MiB against 16.4 MiB with the defaults and 14.7 MiB at `opt-level = 3`, which ran a 200k-line flood roughly 10 to 15% faster (within run-to-run noise); a release build takes about 4 to 5 minutes
 - Git Bash orphans child processes (MSYS), so the process tree cannot show a running command there; that is why bash/WSL announce it with OSC 133
+- After a command the hooks print `OSC 133;ember-done;<nonce>;<exit code>[;<ms>]` (pwsh sends the duration, the app times the others from `133;C`). An empty Enter prints none. It is not the standard `133;D`, which the app reads as "idle" and any program can print. In bash, `$?` must be read before anything else in `PROMPT_COMMAND`: even a function definition resets it, and starship runs the hook with it already reset (its `STARSHIP_CMD_STATUS` is used). Test hook changes in a real console with a real profile, not only through a pipe
 - The pwsh hook marks each prompt with `OSC 133;ember-prompt`, never `133;A`: the app reads `A` as "idle", and a pane that reports its own busy state skips the process-tree check, so closing a tab with a running pwsh command would not ask first. `utils/osc.ts` `isPromptStart` accepts both. Copy-last-output reads `buffer.normal` between the last two prompt markers; with fewer than two (cmd, after `clear`) it copies the last rows up to the cursor
 
 ---
