@@ -9,6 +9,8 @@ vi.mock("../ipc/client.js", () => ({
   detectBuiltinProfiles: vi.fn(async () => []),
   fontList: vi.fn(async () => []),
   sessionBusy: vi.fn(async () => false),
+  sshHosts: vi.fn(async () => []),
+  workspaceList: vi.fn(async () => ({ workspaces: [], warnings: [] })),
   releasesFetch: vi.fn(async () => []),
 }));
 
