@@ -21,13 +21,14 @@
     onSaveWorkspace?: () => void;
     onOpenWorkspace?: (w: Workspace) => void;
     onDeleteWorkspace?: (w: Workspace) => void;
+    onPlaySnake?: () => void;
     profiles?: Profile[];
     defaultProfileId?: string;
   }
 
   let {
     open, initialQuery = "", onClose, onNewTab, onSplit, onOpenSettings, onPreviewFile, onCopyLastOutput, onJumpPrompt,
-    onSaveWorkspace, onOpenWorkspace, onDeleteWorkspace,
+    onSaveWorkspace, onOpenWorkspace, onDeleteWorkspace, onPlaySnake,
     profiles = [], defaultProfileId = "",
   }: Props = $props();
 
@@ -102,6 +103,13 @@
         kind: "command",
         shortcut: "Ctrl+,",
         action: () => { onOpenSettings?.(); onClose(); },
+      },
+      {
+        id: "game.snake",
+        label: "Play Snake",
+        section: "Commands",
+        kind: "command",
+        action: () => { onClose(); onPlaySnake?.(); },
       },
     ];
 

@@ -73,6 +73,7 @@ packages/app/src/
     savedValue.ts        ← a store and where it is saved: a change shows at once and goes back, with a toast, if saving fails
     gitStatus.ts         ← git info for the status bar: one lookup per folder at a time, one follow-up for a burst; followGit refreshes when a pane of the active tab is back at a prompt
     commandDone.ts       ← "a command finished" event per pane: exit code, duration, command (onCommandDone; used by session/notify.ts)
+    paneAsks.ts          ← "a program asks for the user" event per pane, also for the pane in use (onPaneAsks; used by games/Snake.svelte)
     attention.ts         ← which panes ask for the user, per session id: seen (tab viewed, only the ring stays) and which asked last
     paneBusy.ts          ← per-pane "command running" from OSC 133, not reactive (onPaneIdle tells which pane went idle)
   session/
@@ -136,6 +137,7 @@ packages/app/src/
                            NumberStepper, FontPicker, ThemePicker, ThemeImport, ProfileEditor, profileSettings.svelte.ts, AboutSettings, UpdateSection;
                            UpdateView (the update card, props only), ReleaseNotes (accordion), NotesMarkdown (sanitized, http(s) links only)
   welcome/WelcomeScreen.svelte  ← first-launch onboarding
+  games/                 ← Snake (lazy chunk, opened from the palette): Snake.svelte (modal, keys, timer, pauses on onCommandDone / onPaneAsks / blur; best score in localStorage), snake.ts (pure rules)
   preview/               ← Markdown preview panel (lazy chunk): PreviewColumn/Panel/Body/Divider.svelte; markdown.ts (marked + DOMPurify → sanitized fragment),
                            links.ts, images.ts, slug.ts, highlight.ts (highlight.js subset), poller.ts (live reload), catCommand.ts, previewState.ts, layout.ts, format.ts, errors.ts
   theme/                 ← tokens.ts, vscode-import.ts, contrast.ts (black or white text on the accent: --accent-fg), store.ts, font/padding/theme config, themes/ (13 built-in)

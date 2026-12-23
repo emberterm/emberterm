@@ -51,6 +51,7 @@
   let settingsOpen = $state(false);
   let savingWorkspace = $state(false);
   let deletingWorkspace = $state<Workspace | null>(null);
+  let playingSnake = $state(false);
   let showWelcome = $state(false);
   let termCols = $state(0);
   let termRows = $state(0);
@@ -141,7 +142,7 @@
     const action = shortcutFor(e);
     if (!action) return;
     e.preventDefault();
-    if (settingsOpen || savingWorkspace || deletingWorkspace || pendingClose) return; // it is modal: nothing behind it reacts to keys
+    if (settingsOpen || savingWorkspace || deletingWorkspace || pendingClose || playingSnake) return; // it is modal: nothing behind it reacts to keys
     if (e.repeat && ONCE_PER_PRESS.has(action)) return;
     switch (action) {
       case "palette": if (paletteOpen) paletteOpen = false; else openPalette(); break;
@@ -301,13 +302,17 @@
 </div>
 
 <!-- Modals outside .app — unaffected by window opacity -->
-<CommandPalette open={paletteOpen} initialQuery={paletteQuery} profiles={profileCache} {defaultProfileId} onClose={() => (paletteOpen = false)} onNewTab={openNewTab} onSplit={(direction, profileId) => splitFocusedPane(direction, describePane, profileId)} onOpenSettings={() => (settingsOpen = true)} onPreviewFile={togglePreview} onCopyLastOutput={(raw) => copyFocusedPaneLastOutput({ raw })} onJumpPrompt={jumpPrompt} onSaveWorkspace={() => (savingWorkspace = true)} onOpenWorkspace={openWorkspace} onDeleteWorkspace={(w) => (deletingWorkspace = w)} />
+<CommandPalette open={paletteOpen} initialQuery={paletteQuery} profiles={profileCache} {defaultProfileId} onClose={() => (paletteOpen = false)} onNewTab={openNewTab} onSplit={(direction, profileId) => splitFocusedPane(direction, describePane, profileId)} onOpenSettings={() => (settingsOpen = true)} onPreviewFile={togglePreview} onCopyLastOutput={(raw) => copyFocusedPaneLastOutput({ raw })} onJumpPrompt={jumpPrompt} onSaveWorkspace={() => (savingWorkspace = true)} onOpenWorkspace={openWorkspace} onDeleteWorkspace={(w) => (deletingWorkspace = w)} onPlaySnake={() => (playingSnake = true)} />
 <SettingsPanel open={settingsOpen} onClose={() => (settingsOpen = false)} onTestProfile={(id) => openNewTab(id)} />
 {#if showWelcome}
   <WelcomeScreen onComplete={async (profileId) => { showWelcome = false; if ($tabs.length === 0) await openNewTab(profileId); }} />
 {/if}
 {#if savingWorkspace}<SaveWorkspace onClose={() => (savingWorkspace = false)} />{/if}
 {#if deletingWorkspace}<DeleteWorkspace workspace={deletingWorkspace} onClose={() => (deletingWorkspace = null)} />{/if}
+{#if playingSnake}
+  <!-- Loaded on first use, like the preview. -->
+  {#await import("./games/Snake.svelte") then m}<m.default onClose={() => (playingSnake = false)} />{/await}
+{/if}
 {#if pendingClose}
   <ConfirmDialog
     title="Close this {pendingClose.what}?"

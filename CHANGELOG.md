@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+
+- **Snake:** "Play Snake" in the command palette, for while a build runs. It pauses by itself and says why when a command ends, when a program asks for you, or when you leave the window. Your shells keep running behind it.
+
 ## [2.0.0] - 2026-12-22
 
 ### Highlights

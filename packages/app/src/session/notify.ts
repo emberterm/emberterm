@@ -5,6 +5,7 @@ import { notificationShow, sessionBusy } from "../ipc/client.js";
 import { activateTab, activeTab, paneContext, pushToast, tabNames, tabs } from "../stores/app.js";
 import { clearAttention, keepAttention, latestAttention, markSeen, raiseAttention } from "../stores/attention.js";
 import { onCommandDone } from "../stores/commandDone.js";
+import { paneAsksHeard, reportPaneAsks } from "../stores/paneAsks.js";
 import { isPaneBusy } from "../stores/paneBusy.js";
 import { terminalConfig } from "../stores/terminalConfigStore.js";
 import { cleanNotifyText, finishedText } from "../utils/notifyText.js";
@@ -41,15 +42,19 @@ function notifyPane(sessionId: string, text: string) {
 
 /** A program sent OSC 9 or OSC 777 with this (already cleaned) text. */
 export function programAsks(sessionId: string, text: string) {
-  if (get(terminalConfig).notifyOnRequest) notifyPane(sessionId, text);
+  if (!get(terminalConfig).notifyOnRequest) return;
+  reportPaneAsks(sessionId, text);
+  notifyPane(sessionId, text);
 }
 
 /** The bell counts only while a command runs: at the prompt it is the shell's own Tab-completion beep. */
 export async function bellRang(sessionId: string): Promise<void> {
-  if (!get(terminalConfig).notifyOnRequest || sessionId === paneInUse()) return;
+  if (!get(terminalConfig).notifyOnRequest || (sessionId === paneInUse() && !paneAsksHeard())) return;
   // For cmd and pwsh the check walks the process tree, and a program can ring without end.
   if (!due(lastBellCheck, sessionId, BELL_CHECK_GAP_MS)) return;
-  if (await isPaneBusy(sessionId, sessionBusy).catch(() => false)) notifyPane(sessionId, "Needs your attention");
+  if (!(await isPaneBusy(sessionId, sessionBusy).catch(() => false))) return;
+  reportPaneAsks(sessionId, "Needs your attention");
+  notifyPane(sessionId, "Needs your attention");
 }
 
 /** Shows the pane and gives it the keyboard; false when it is gone. */
