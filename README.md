@@ -56,6 +56,7 @@ EmberTerm is for you if you are...
 - **13 color schemes:** dark, light and high contrast, or paste any VS Code theme JSON
 - **Settings you can search:** font, padding, cursor, scrollback, notifications, profiles and shortcuts
 - **Command palette:** tabs, profiles, SSH hosts, workspaces, splits and themes in one place
+- **Snake while you wait:** "Play Snake" in the command palette; it pauses when a command ends or a program asks for you
 - **Status bar:** shell, folder, git branch and changes, size, clock
 
 <div align="center">
